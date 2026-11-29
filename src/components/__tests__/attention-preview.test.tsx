@@ -21,27 +21,53 @@ const item = (overrides: Partial<OpsAttentionItem>): OpsAttentionItem =>
     }) as OpsAttentionItem;
 
 const snapshot = (items: OpsAttentionItem[], total = items.length): OpsAttentionPage => ({
-    items, total, as_of: new Date().toISOString(), complete: true,
-    adapter_errors: [], offset: 0, limit: 1, has_more: total > 1,
+    items,
+    total,
+    as_of: new Date().toISOString(),
+    complete: true,
+    adapter_errors: [],
+    offset: 0,
+    limit: 6,
+    has_more: total > items.length,
 });
 
 describe('AttentionPreview', () => {
-    it('shows the owner total and only the first unsnoozed issue', () => {
-        const issues = [item({ snoozed: true, title: 'Snoozed issue' }), item({ key: 'k2' }), item({ key: 'k3', title: 'Another issue' })];
+    it('filters out snoozed items, shows owner total, and previews top unsnoozed issues with details', () => {
+        const issues = [
+            item({ key: 'k1', snoozed: true, title: 'Snoozed issue' }),
+            item({ key: 'k2', severity: 'critical', title: 'Pods serving duplicate items', detail: 'edge_pods_dup confirmed twice', count: 3 }),
+            item({ key: 'k3', severity: 'major', title: 'News snapshot lagging', detail: 'Snapshot age exceeded SLA', system: 'news-circulation', href: '/platform/news/circulation' }),
+        ];
         render(<AttentionPreview snapshot={snapshot(issues, 26)} isLoading={false} isError={false} onRetry={jest.fn()} />);
-        expect(screen.getByText('major')).toBeInTheDocument();
+
         expect(screen.getByText('26 open')).toBeInTheDocument();
+        expect(screen.getByText('1 critical')).toBeInTheDocument();
+        expect(screen.getByText('1 major')).toBeInTheDocument();
         expect(screen.queryByText('Snoozed issue')).not.toBeInTheDocument();
-        expect(screen.queryByText('Another issue')).not.toBeInTheDocument();
-        expect(screen.queryByText(/confirmed twice/)).not.toBeInTheDocument();
-        expect(screen.getByRole('link', { name: 'Pods serving duplicate items' })).toHaveAttribute(
-            'href',
-            '/platform/feed-integrity',
-        );
+        expect(screen.getByRole('link', { name: 'Pods serving duplicate items' })).toHaveAttribute('href', '/platform/feed-integrity');
+        expect(screen.getByRole('link', { name: 'News snapshot lagging' })).toHaveAttribute('href', '/platform/news/circulation');
+        expect(screen.getByText('edge_pods_dup confirmed twice')).toBeInTheDocument();
+        expect(screen.getByText('×3')).toBeInTheDocument();
+        expect(screen.getByText('Showing top 2 of 26 open items')).toBeInTheDocument();
         expect(screen.getByRole('link', { name: 'Open inbox' })).toHaveAttribute('href', '/platform/operations#ops-attention');
     });
 
-    it('shows the all-clear empty state', () => {
+    it('supports inline severity filtering when multiple severities are present', async () => {
+        const issues = [
+            item({ key: 'k1', severity: 'critical', title: 'Critical failure' }),
+            item({ key: 'k2', severity: 'major', title: 'Major warning' }),
+        ];
+        render(<AttentionPreview snapshot={snapshot(issues, 2)} isLoading={false} isError={false} onRetry={jest.fn()} />);
+
+        await userEvent.click(screen.getByRole('button', { name: 'critical' }));
+        expect(screen.getByText('Critical failure')).toBeInTheDocument();
+        expect(screen.queryByText('Major warning')).not.toBeInTheDocument();
+
+        await userEvent.click(screen.getByRole('button', { name: 'all' }));
+        expect(screen.getByText('Major warning')).toBeInTheDocument();
+    });
+
+    it('shows the calm all-clear state when zero open issues', () => {
         render(<AttentionPreview snapshot={snapshot([])} isLoading={false} isError={false} onRetry={jest.fn()} />);
         expect(screen.getByText('Nothing needs attention right now.')).toBeInTheDocument();
         expect(screen.getByRole('link', { name: 'Open inbox' })).toBeInTheDocument();
@@ -61,6 +87,7 @@ describe('AttentionPreview', () => {
         expect(screen.getByRole('link', { name: 'Pods serving duplicate items' })).toBeInTheDocument();
         expect(screen.getByText(/Stale attention snapshot/)).toBeInTheDocument();
         expect(screen.queryByText('26 open')).not.toBeInTheDocument();
+
         rerender(<AttentionPreview {...props} snapshot={{ ...snapshot([]), complete: false }} />);
         expect(screen.getByText('Some systems did not report')).toBeInTheDocument();
         expect(screen.queryByText('Nothing needs attention right now.')).not.toBeInTheDocument();

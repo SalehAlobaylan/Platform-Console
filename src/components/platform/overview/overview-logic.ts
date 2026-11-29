@@ -4,6 +4,7 @@ import type { ExperienceRun, RuxVerdict, SurfaceVerdict } from '@/types/platform
 import type { ServiceHealth } from '@/types/platform/system-health';
 import type { FeedIntegrityRun } from '@/types/platform/feed-integrity';
 import type { ContentDailyPoint } from '@/types/platform/content';
+import type { StatusCounts } from '@/types/platform/pipeline';
 
 export type BadgeTone = 'success' | 'warning' | 'destructive' | 'secondary';
 
@@ -44,20 +45,45 @@ export function deriveWorstRux(surfaceVerdicts: Record<string, SurfaceVerdict> |
 export interface FleetSummary {
     state?: string;
     lanes: number;
+    active: number;
     stalled: number;
     paused: number;
+    attention: number;
+    disabled: number;
+    unknown: number;
 }
 
-/** Rolls the ops fleet lane states into one dashboard verdict. */
+/** Rolls the ops fleet lane states into one dashboard verdict and detailed breakdown. */
 export function deriveFleetState(fleet: OpsFleetStatus[] | undefined): FleetSummary {
     const lanes = fleet ?? [];
     const stalled = lanes.filter((f) => f.state === 'stalled' || f.state === 'run_stuck' || f.state === 'errored').length;
     const paused = lanes.filter((f) => f.state === 'paused').length;
+    const attention = lanes.filter((f) => f.state === 'attention').length;
+    const unknown = lanes.filter((f) => f.state === 'unknown' || f.state === 'unconfigured').length;
+    const disabled = lanes.filter((f) => f.state === 'disabled').length;
+    const active = lanes.filter((f) => f.state === 'running' || f.state === 'idle').length;
+
     return {
-        state: !lanes.length ? undefined : stalled ? 'stalled' : lanes.some((f) => f.state === 'attention') ? 'attention' : lanes.some((f) => f.state === 'unknown' || f.state === 'unconfigured') ? 'unknown' : paused ? 'paused' : lanes.every((f) => f.state === 'disabled') ? 'disabled' : 'all_clear',
+        state: !lanes.length
+            ? undefined
+            : stalled
+                ? 'stalled'
+                : attention
+                    ? 'attention'
+                    : unknown
+                        ? 'unknown'
+                        : paused
+                            ? 'paused'
+                            : disabled === lanes.length
+                                ? 'disabled'
+                                : 'all_clear',
         lanes: lanes.length,
+        active,
         stalled,
         paused,
+        attention,
+        disabled,
+        unknown,
     };
 }
 
@@ -68,6 +94,251 @@ export function deriveServicesDetail(services: ServiceHealth[] | undefined): str
     return unhealthy.length
         ? `${unhealthy.map((s) => s.displayName).join(', ')} not healthy`
         : `${services.length} services healthy`;
+}
+
+export interface ServiceRollup {
+    total: number;
+    healthy: number;
+    degraded: number;
+    unhealthy: number;
+    unknown: number;
+    avgLatencyMs: number | null;
+}
+
+/** Summarizes probed services into counts and mean response latency. */
+export function deriveServiceRollup(services: ServiceHealth[] | undefined): ServiceRollup | undefined {
+    if (!services) return undefined;
+    let healthy = 0;
+    let degraded = 0;
+    let unhealthy = 0;
+    let unknown = 0;
+    let latencySum = 0;
+    let latencyCount = 0;
+
+    for (const svc of services) {
+        if (svc.status === 'healthy') healthy += 1;
+        else if (svc.status === 'degraded') degraded += 1;
+        else if (svc.status === 'unhealthy') unhealthy += 1;
+        else unknown += 1;
+
+        if (typeof svc.latencyMs === 'number' && Number.isFinite(svc.latencyMs)) {
+            latencySum += svc.latencyMs;
+            latencyCount += 1;
+        }
+    }
+
+    return {
+        total: services.length,
+        healthy,
+        degraded,
+        unhealthy,
+        unknown,
+        avgLatencyMs: latencyCount > 0 ? Math.round(latencySum / latencyCount) : null,
+    };
+}
+
+export interface BudgetUtilization {
+    scope: string;
+    spendUsd: number;
+    capUsd: number;
+    pct: number;
+    warnPct: number;
+    hardPct: number;
+}
+
+/** Picks the primary capped AI budget (prefers 'platform', otherwise highest utilization). */
+export function derivePrimaryBudget(budgets: AISpendBudget[] | undefined): BudgetUtilization | undefined {
+    const capped = (budgets ?? []).filter((b): b is AISpendBudget & { cap_usd: number } => typeof b.cap_usd === 'number' && b.cap_usd > 0);
+    if (!capped.length) return undefined;
+    const platform = capped.find((b) => b.scope === 'platform');
+    const chosen = platform ?? [...capped].sort((a, b) => b.spend_usd / b.cap_usd - a.spend_usd / a.cap_usd)[0];
+    return {
+        scope: chosen.scope,
+        spendUsd: chosen.spend_usd,
+        capUsd: chosen.cap_usd,
+        pct: Math.min(100, Math.max(0, (chosen.spend_usd / chosen.cap_usd) * 100)),
+        warnPct: chosen.warn_pct,
+        hardPct: chosen.hard_pct,
+    };
+}
+
+export interface VelocitySummary {
+    total: number;
+    succeeded: number;
+    failed: number;
+    dailyAvg: number;
+    failureRatePct: number;
+    last7: number;
+    prior7: number;
+}
+
+/** Aggregates daily ingestion points into period totals, failure rate, and 7-day momentum. */
+export function deriveVelocitySummary(daily: ContentDailyPoint[] | undefined): VelocitySummary {
+    const points = daily ?? [];
+    let total = 0;
+    let failed = 0;
+    for (const point of points) {
+        total += point.count;
+        failed += point.failed;
+    }
+    const succeeded = Math.max(0, total - failed);
+    const dailyAvg = points.length > 0 ? Math.round(total / points.length) : 0;
+    const failureRatePct = total > 0 ? (failed / total) * 100 : 0;
+    const last7 = points.slice(-7).reduce((sum, p) => sum + p.count, 0);
+    const prior7 = points.slice(-14, -7).reduce((sum, p) => sum + p.count, 0);
+
+    return { total, succeeded, failed, dailyAvg, failureRatePct, last7, prior7 };
+}
+
+export interface PipelineSummary {
+    total: number;
+    ready: number;
+    inFlight: number;
+    pending: number;
+    processing: number;
+    failed: number;
+    archived: number;
+    readyPct: number | null;
+}
+
+/** Computes pipeline totals and readiness ratio from CMS status counts. */
+export function derivePipelineSummary(counts: StatusCounts | undefined): PipelineSummary | undefined {
+    if (!counts) return undefined;
+    const pending = counts.PENDING ?? 0;
+    const processing = counts.PROCESSING ?? 0;
+    const ready = counts.READY ?? 0;
+    const failed = counts.FAILED ?? 0;
+    const archived = counts.ARCHIVED ?? 0;
+    const total = pending + processing + ready + failed + archived;
+    const activeTotal = pending + processing + ready + failed;
+    const readyPct = activeTotal > 0 ? (ready / activeTotal) * 100 : null;
+    return {
+        total,
+        ready,
+        inFlight: pending + processing,
+        pending,
+        processing,
+        failed,
+        archived,
+        readyPct,
+    };
+}
+
+export interface DomainSplitSummary {
+    newsTotal: number;
+    newsReady: number;
+    newsFailed: number;
+    podsTotal: number;
+    podsReady: number;
+    podsFailed: number;
+    videoTotal: number;
+    podcastTotal: number;
+    combinedTotal: number;
+}
+
+const NEWS_TYPE_KEYS = ['NEWS', 'ARTICLE', 'TWEET', 'COMMENT'] as const;
+const PODS_TYPE_KEYS = ['VIDEO', 'PODCAST'] as const;
+
+/** Splits content counts into Wahb's two consumer domains: News and Pods (Video + Podcast). */
+export function deriveDomainSplit(
+    byType?: Record<string, number>,
+    byTypeStatus?: Record<string, Record<string, number>>,
+): DomainSplitSummary | undefined {
+    if (!byType && !byTypeStatus) return undefined;
+    const countType = (key: string) => byType?.[key] ?? 0;
+    const countTypeStatus = (keys: readonly string[], status: string) =>
+        keys.reduce((sum, key) => sum + (byTypeStatus?.[key]?.[status] ?? 0), 0);
+
+    const newsTotal = NEWS_TYPE_KEYS.reduce((sum, k) => sum + countType(k), 0);
+    const videoTotal = countType('VIDEO');
+    const podcastTotal = countType('PODCAST');
+    const podsTotal = videoTotal + podcastTotal;
+
+    return {
+        newsTotal,
+        newsReady: countTypeStatus(NEWS_TYPE_KEYS, 'READY'),
+        newsFailed: countTypeStatus(NEWS_TYPE_KEYS, 'FAILED'),
+        podsTotal,
+        podsReady: countTypeStatus(PODS_TYPE_KEYS, 'READY'),
+        podsFailed: countTypeStatus(PODS_TYPE_KEYS, 'FAILED'),
+        videoTotal,
+        podcastTotal,
+        combinedTotal: newsTotal + podsTotal,
+    };
+}
+
+export interface FormatCountBreakdown {
+    total: number;
+    ready: number;
+    inFlight: number;
+    failed: number;
+    archived: number;
+    sharePct: number;
+    readyPct: number | null;
+}
+
+export interface ContentInventorySummary {
+    total: number;
+    news: FormatCountBreakdown;
+    video: FormatCountBreakdown;
+    podcast: FormatCountBreakdown;
+    podsTotal: number;
+    avgPerSource: number | null;
+}
+
+function buildFormatBreakdown(
+    keys: readonly string[],
+    byType: Record<string, number> | undefined,
+    byTypeStatus: Record<string, Record<string, number>> | undefined,
+    grandTotal: number,
+): FormatCountBreakdown {
+    const total = keys.reduce((sum, k) => sum + (byType?.[k] ?? 0), 0);
+    const ready = keys.reduce((sum, k) => sum + (byTypeStatus?.[k]?.READY ?? 0), 0);
+    const pending = keys.reduce((sum, k) => sum + (byTypeStatus?.[k]?.PENDING ?? 0), 0);
+    const processing = keys.reduce((sum, k) => sum + (byTypeStatus?.[k]?.PROCESSING ?? 0), 0);
+    const failed = keys.reduce((sum, k) => sum + (byTypeStatus?.[k]?.FAILED ?? 0), 0);
+    const archived = keys.reduce((sum, k) => sum + (byTypeStatus?.[k]?.ARCHIVED ?? 0), 0);
+    const inFlight = pending + processing;
+    const activeTotal = ready + inFlight + failed;
+    return {
+        total,
+        ready,
+        inFlight,
+        failed,
+        archived,
+        sharePct: grandTotal > 0 ? (total / grandTotal) * 100 : 0,
+        readyPct: activeTotal > 0 ? (ready / activeTotal) * 100 : null,
+    };
+}
+
+/** Builds per-format content inventory counts, status breakdowns, and library shares. */
+export function deriveContentInventory(
+    total: number | undefined,
+    byType: Record<string, number> | undefined,
+    byTypeStatus: Record<string, Record<string, number>> | undefined,
+    sourcesTotal?: number,
+): ContentInventorySummary | undefined {
+    if (total === undefined && !byType && !byTypeStatus) return undefined;
+    const computedSum =
+        NEWS_TYPE_KEYS.reduce((s, k) => s + (byType?.[k] ?? 0), 0) +
+        (byType?.VIDEO ?? 0) +
+        (byType?.PODCAST ?? 0);
+    const resolvedTotal = total ?? computedSum;
+    const news = buildFormatBreakdown(NEWS_TYPE_KEYS, byType, byTypeStatus, resolvedTotal);
+    const video = buildFormatBreakdown(['VIDEO'], byType, byTypeStatus, resolvedTotal);
+    const podcast = buildFormatBreakdown(['PODCAST'], byType, byTypeStatus, resolvedTotal);
+    const avgPerSource =
+        typeof sourcesTotal === 'number' && sourcesTotal > 0
+            ? Math.round(resolvedTotal / sourcesTotal)
+            : null;
+    return {
+        total: resolvedTotal,
+        news,
+        video,
+        podcast,
+        podsTotal: video.total + podcast.total,
+        avgPerSource,
+    };
 }
 
 // --- Trend series -----------------------------------------------------------

@@ -11,11 +11,18 @@ const storage = {
     score: 80,
     summary: '',
     generated_at: '2026-07-13T00:00:00Z',
-    proof: { utilization_pct: 63.4, used_bytes: 1, quota_bytes: 2 },
+    proof: {
+        utilization_pct: 63.4,
+        used_bytes: 5_000_000_000,
+        quota_bytes: 10_000_000_000,
+        protected_count: 25,
+        candidate_count: 14,
+        cold_enabled: false,
+    },
 } as unknown as StorageHealth;
 
 describe('ContentFlowPanel', () => {
-    it('renders funnel rows with tone classes', () => {
+    it('renders storage headroom, top sources leaderboard with links, and engagement metrics', () => {
         render(
             <ContentFlowPanel
                 counts={counts}
@@ -24,31 +31,30 @@ describe('ContentFlowPanel', () => {
                 sourcesLoading={false}
                 storage={storage}
                 storageLoading={false}
+                engagement={{ views: 12500, likes: 430, shares: 95 }}
+                topSources={[
+                    { source_name: 'Al Jazeera', count: 650, ready: 640, failed: 1 },
+                    { source_name: 'Thmanyah Podcast', count: 210, ready: 205, failed: 0 },
+                ]}
             />,
         );
-        expect(screen.getByText('4,200')).toBeInTheDocument();
-        expect(screen.getByText('7')).toHaveClass('text-destructive');
-        expect(screen.getByText('12')).toHaveClass('text-amber-600');
-        expect(screen.getByText('42')).toBeInTheDocument();
-    });
 
-    it('renders storage state, percentage, and bar width', () => {
-        render(
-            <ContentFlowPanel
-                counts={counts}
-                countsLoading={false}
-                sourcesTotal={42}
-                sourcesLoading={false}
-                storage={storage}
-                storageLoading={false}
-            />,
-        );
         expect(screen.getByText('watch')).toBeInTheDocument();
         expect(screen.getByText('63%')).toBeInTheDocument();
         expect(screen.getByTestId('storage-utilization-bar')).toHaveStyle({ width: '63.4%' });
+        expect(screen.getByText('25 protected')).toBeInTheDocument();
+        expect(screen.getByText('14 reclaimable')).toBeInTheDocument();
+        expect(screen.getByText('All 42')).toBeInTheDocument();
+        expect(screen.getByRole('link', { name: /Al Jazeera/i })).toHaveAttribute(
+            'href',
+            '/platform/content?source_name=Al%20Jazeera',
+        );
+        expect(screen.getByText('1 err')).toBeInTheDocument();
+        expect(screen.getByText('98% ok')).toBeInTheDocument();
+        expect(screen.getByText('12,500')).toBeInTheDocument();
     });
 
-    it('shows em dashes when data is missing', () => {
+    it('shows graceful fallback when storage and top sources are missing', () => {
         render(
             <ContentFlowPanel
                 counts={undefined}
@@ -59,7 +65,8 @@ describe('ContentFlowPanel', () => {
                 storageLoading={false}
             />,
         );
-        expect(screen.getAllByText('—').length).toBeGreaterThanOrEqual(6);
+        expect(screen.getByText('Storage telemetry unavailable.')).toBeInTheDocument();
+        expect(screen.getAllByText('—').length).toBeGreaterThanOrEqual(2);
         expect(screen.queryByTestId('storage-utilization-bar')).not.toBeInTheDocument();
     });
 });
