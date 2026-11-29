@@ -1,6 +1,7 @@
 'use client';
 import { useState, type FormEvent } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { ChevronDown, Plus, RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Panel, StatusPill } from './economics-ui';
@@ -19,6 +20,7 @@ import {
   type EconomicsPeriod,
   type EconomicsCost,
 } from '@/lib/api/cms/platform-economics';
+
 export function Billing({
   period,
   onAction,
@@ -42,6 +44,7 @@ export function Billing({
   const selected = sources.data?.sources.find(
     (s) => s.id === (editing?.source_id ?? sourceId)
   );
+
   function createSource(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
@@ -64,6 +67,7 @@ export function Billing({
       'Cost source recorded'
     );
   }
+
   function saveCost(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!selected) return;
@@ -98,8 +102,9 @@ export function Billing({
       'Saved immutable cost revision. Reporting publishes the corrected period on its next run.'
     );
   }
+
   return (
-    <>
+    <div className="space-y-5">
       <Panel
         title="Infrastructure & provider sources"
         description="Record the actual account, service, environment and bill scope. Shared or unsupported costs remain visible."
@@ -109,24 +114,30 @@ export function Billing({
         ) : sources.data?.sources.length ? (
           <div className="grid gap-3 md:grid-cols-2">
             {sources.data.sources.map((s) => (
-              <div key={s.id} className="rounded-md border p-4">
-                <div className="flex justify-between gap-3">
-                  <p className="text-sm font-medium">
+              <div
+                key={s.id}
+                className="rounded-lg border border-border/70 bg-background/60 p-4"
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <p className="text-sm font-semibold text-foreground">
                     {s.provider} · {name(s.resource)}
                   </p>
                   <StatusPill value={s.status} />
                 </div>
-                <p className="mt-2 text-xs text-muted-foreground">
+                <p className="mt-1.5 text-xs text-muted-foreground">
                   {s.scope} · {s.currency} · {s.capability}
                 </p>
                 {s.note && (
-                  <p className="mt-2 text-xs text-muted-foreground">{s.note}</p>
+                  <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
+                    {s.note}
+                  </p>
                 )}
                 {!!sources.data.usage_evidence?.some(
                   (w) => w.source_id === s.id
                 ) && (
-                  <details className="mt-3 text-xs">
-                    <summary className="cursor-pointer font-medium">
+                  <details className="group mt-3 text-xs">
+                    <summary className="inline-flex cursor-pointer list-none items-center gap-1 font-medium text-foreground hover:text-primary">
+                      <ChevronDown className="h-3.5 w-3.5 transition-transform group-open:rotate-180" />
                       Imported resource evidence
                     </summary>
                     <p className="mt-2 text-muted-foreground">
@@ -134,20 +145,22 @@ export function Billing({
                       invoice or contract evidence. Latest five imported windows
                       shown.
                     </p>
-                    <div className="mt-3 space-y-3">
+                    <div className="mt-3 space-y-2.5">
                       {sources.data.usage_evidence
                         .filter((w) => w.source_id === s.id)
                         .slice(0, 5)
                         .map((w) => (
                           <div
                             key={`${w.from}:${w.to}`}
-                            className="rounded-md bg-muted/40 p-3"
+                            className="rounded-md border border-border/60 bg-muted/40 p-3"
                           >
-                            <p>
-                              {w.from.slice(0, 10)} to {w.to.slice(0, 10)} (UTC,
-                              exclusive)
+                            <p className="font-mono text-[11px]">
+                              <bdi dir="ltr">
+                                {w.from.slice(0, 10)} to {w.to.slice(0, 10)}
+                              </bdi>{' '}
+                              (UTC, exclusive)
                             </p>
-                            <p className="mt-1 text-muted-foreground">
+                            <p className="mt-1 text-[11px] text-muted-foreground">
                               Imported {date(w.observed_at)}
                             </p>
                             <dl className="mt-2 space-y-1">
@@ -156,8 +169,10 @@ export function Billing({
                                   key={m.name}
                                   className="flex flex-wrap justify-between gap-x-3"
                                 >
-                                  <dt>{name(m.name)}</dt>
-                                  <dd className="break-all font-mono tabular-nums">
+                                  <dt className="text-muted-foreground">
+                                    {name(m.name)}
+                                  </dt>
+                                  <dd className="break-all font-mono font-medium tabular-nums text-foreground">
                                     {m.value}
                                   </dd>
                                 </div>
@@ -181,6 +196,7 @@ export function Billing({
                       )
                     }
                   >
+                    <RefreshCw className="me-1.5 h-3.5 w-3.5" />
                     Import consumption
                   </Button>
                 )}
@@ -188,14 +204,20 @@ export function Billing({
             ))}
           </div>
         ) : (
-          <p className="text-sm text-muted-foreground">
-            Add your database, hosting or storage cost source to start comparing
-            usage with actual spending.
-          </p>
+          <div className="rounded-lg border border-dashed border-border/80 bg-muted/20 p-6 text-center">
+            <p className="text-sm text-muted-foreground">
+              Add your database, hosting or storage cost source to start
+              comparing usage with actual spending.
+            </p>
+          </div>
         )}
-        <details className="mt-5">
-          <summary className="cursor-pointer text-sm font-medium">
-            Add a cost source
+        <details className="group mt-5 rounded-lg border border-border/70 bg-muted/20 p-4">
+          <summary className="flex cursor-pointer list-none items-center justify-between text-sm font-medium">
+            <span className="inline-flex items-center gap-2">
+              <Plus className="h-4 w-4 text-primary" />
+              Add a cost source
+            </span>
+            <ChevronDown className="h-4 w-4 text-muted-foreground transition-transform group-open:rotate-180" />
           </summary>
           <form
             className="mt-4 grid gap-3 sm:grid-cols-2"
@@ -241,8 +263,9 @@ export function Billing({
               />
             </Labeled>
 
-            <details className="sm:col-span-2">
-              <summary className="cursor-pointer text-xs">
+            <details className="group/neon sm:col-span-2">
+              <summary className="inline-flex cursor-pointer list-none items-center gap-1 text-xs text-muted-foreground hover:text-foreground">
+                <ChevronDown className="h-3.5 w-3.5 transition-transform group-open/neon:rotate-180" />
                 Optional Neon consumption import
               </summary>
               <p className="my-2 text-xs text-muted-foreground">
@@ -271,6 +294,7 @@ export function Billing({
           </form>
         </details>
       </Panel>
+
       <Panel
         title="Cost entries & revisions"
         description="Net spending is primary. Before-benefit estimates are separate. Correcting a source line replaces its prior revision in reports."
@@ -279,64 +303,83 @@ export function Billing({
           <Problem error={costs.error} />
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
+            <table className="w-full text-start text-sm">
               <thead>
-                <tr className="text-xs text-muted-foreground">
-                  <th className="pb-3">Source line</th>
-                  <th className="pb-3">Period</th>
-                  <th className="pb-3 text-right">Net</th>
-                  <th className="pb-3 text-right">Before benefits</th>
-                  <th className="pb-3 pl-4">Revision / evidence</th>
+                <tr className="border-b border-border/70 text-[11px] uppercase tracking-wider text-muted-foreground">
+                  <th className="pb-2.5 font-medium">Source line</th>
+                  <th className="pb-2.5 font-medium">Period</th>
+                  <th className="pb-2.5 text-end font-medium">Net</th>
+                  <th className="pb-2.5 text-end font-medium">
+                    Before benefits
+                  </th>
+                  <th className="pb-2.5 ps-4 font-medium">
+                    Revision / evidence
+                  </th>
                 </tr>
               </thead>
               <tbody>
                 {costs.data?.costs.map((c) => (
-                  <tr key={c.id} className="border-t">
-                    <td className="py-3 pr-3">
-                      {c.provider}
-                      <span className="block text-xs text-muted-foreground">
-                        {c.logical_key}
+                  <tr
+                    key={c.id}
+                    className="border-b border-border/60 last:border-0 hover:bg-muted/30"
+                  >
+                    <td className="py-3.5 pe-3">
+                      <span className="font-medium text-foreground">
+                        {c.provider}
+                      </span>
+                      <span className="mt-0.5 block font-mono text-[11px] text-muted-foreground">
+                        <bdi dir="ltr">{c.logical_key}</bdi>
                       </span>
                     </td>
-                    <td className="py-3 text-xs">
-                      {c.period_start.slice(0, 10)} →{' '}
-                      {c.period_end.slice(0, 10)}
+                    <td className="py-3.5 font-mono text-xs text-muted-foreground">
+                      <bdi dir="ltr">
+                        {c.period_start.slice(0, 10)} →{' '}
+                        {c.period_end.slice(0, 10)}
+                      </bdi>
                     </td>
-                    <td className="py-3 text-right tabular-nums">
+                    <td className="py-3.5 text-end font-medium tabular-nums">
                       {usd(c.net)}
                     </td>
-                    <td className="py-3 text-right tabular-nums">
+                    <td className="py-3.5 text-end tabular-nums text-muted-foreground">
                       {usd(c.before_benefits)}
                     </td>
-                    <td className="py-3 pl-4 text-xs">
-                      v{c.revision} ·{' '}
-                      {c.reconciled ? 'Source reconciled' : 'Provisional'}
-                      <details className="mt-1">
-                        <summary className="cursor-pointer">
+                    <td className="py-3.5 ps-4 text-xs">
+                      <span className="font-medium text-foreground">
+                        v{c.revision}
+                      </span>{' '}
+                      ·{' '}
+                      <span className="text-muted-foreground">
+                        {c.reconciled ? 'Source reconciled' : 'Provisional'}
+                      </span>
+                      <details className="group mt-1">
+                        <summary className="inline-flex cursor-pointer list-none items-center gap-1 text-[11px] text-primary hover:underline">
+                          <ChevronDown className="h-3 w-3 transition-transform group-open:rotate-180" />
                           Reason & method
                         </summary>
-                        <p className="mt-2 max-w-md text-muted-foreground">
-                          {c.reason}
-                        </p>
-                        <p className="mt-1 text-muted-foreground">
-                          {name(c.destination)} · {c.allocable_bps / 100}%
-                          eligible for allocation
-                        </p>
-                        {!['ai-owner', 'ai-invoice', 'ai-legacy'].includes(
-                          c.source_id
-                        ) && (
-                          <Button
-                            className="mt-2"
-                            size="sm"
-                            variant="outline"
-                            onClick={() => {
-                              setEditing(c);
-                              setSourceId(c.source_id);
-                            }}
-                          >
-                            Correct this source line
-                          </Button>
-                        )}
+                        <div className="mt-2 rounded-md bg-muted/40 p-2.5">
+                          <p className="max-w-md text-muted-foreground">
+                            {c.reason}
+                          </p>
+                          <p className="mt-1 text-muted-foreground">
+                            {name(c.destination)} · {c.allocable_bps / 100}%
+                            eligible for allocation
+                          </p>
+                          {!['ai-owner', 'ai-invoice', 'ai-legacy'].includes(
+                            c.source_id
+                          ) && (
+                            <Button
+                              className="mt-2.5"
+                              size="sm"
+                              variant="outline"
+                              onClick={() => {
+                                setEditing(c);
+                                setSourceId(c.source_id);
+                              }}
+                            >
+                              Correct this source line
+                            </Button>
+                          )}
+                        </div>
                       </details>
                     </td>
                   </tr>
@@ -344,15 +387,22 @@ export function Billing({
               </tbody>
             </table>
             {costs.data?.costs.length === 0 && (
-              <p className="py-5 text-sm text-muted-foreground">
+              <p className="py-6 text-center text-sm text-muted-foreground">
                 No imported or entered source costs for this period.
               </p>
             )}
           </div>
         )}
-        <details className="mt-5" open={!!editing}>
-          <summary className="cursor-pointer text-sm font-medium">
-            {editing ? 'Correct source evidence' : 'Add a bill or fixed cost'}
+        <details
+          className="group mt-5 rounded-lg border border-border/70 bg-muted/20 p-4"
+          open={!!editing}
+        >
+          <summary className="flex cursor-pointer list-none items-center justify-between text-sm font-medium">
+            <span className="inline-flex items-center gap-2">
+              <Plus className="h-4 w-4 text-primary" />
+              {editing ? 'Correct source evidence' : 'Add a bill or fixed cost'}
+            </span>
+            <ChevronDown className="h-4 w-4 text-muted-foreground transition-transform group-open:rotate-180" />
           </summary>
           <form
             key={editing?.id ?? 'new'}
@@ -459,10 +509,11 @@ export function Billing({
                 defaultValue={(editing?.allocable_bps ?? 0) / 100}
               />
             </Labeled>
-            <label className="flex items-center gap-2 text-sm">
+            <label className="flex items-center gap-2 self-end pb-2 text-sm">
               <input
                 name="reconciled"
                 type="checkbox"
+                className="h-4 w-4 rounded border-input accent-primary"
                 defaultChecked={editing?.reconciled}
               />
               Amount checked against provider evidence
@@ -471,6 +522,7 @@ export function Billing({
               <Labeled label="Evidence and correction reason">
                 <textarea
                   name="reason"
+                  rows={3}
                   required
                   minLength={10}
                   maxLength={2000}
@@ -497,6 +549,6 @@ export function Billing({
           </form>
         </details>
       </Panel>
-    </>
+    </div>
   );
 }
