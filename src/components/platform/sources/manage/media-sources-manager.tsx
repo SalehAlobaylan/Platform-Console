@@ -1,13 +1,16 @@
 'use client';
 
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import Link from '@/lib/console-link';
 import { CheckSquare, Plus, Zap } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
+import { usePullingEnvironment } from '@/hooks/use-pulling-environment';
 import { useSourceManagement } from '@/components/platform/sources/shared/use-source-management';
 import { SelectionToolbar } from '@/components/platform/sources/shared/selection-toolbar';
 import { SourceManagementDialogs } from '@/components/platform/sources/shared/source-management-dialogs';
+import { PullingEnvironmentBar } from '@/components/platform/sources/pulling/pulling-environment-bar';
+import { SourcePullWorkbenchDrawer } from '@/components/platform/sources/pulling/source-pull-workbench-drawer';
 import { useListQueryState } from '@/components/platform/sources/list/use-list-query-state';
 import { MediaSourcesToolbar } from '@/components/platform/media/sources/media-sources-toolbar';
 import { MediaSourceGallery } from '@/components/platform/media/sources/media-source-gallery';
@@ -74,6 +77,8 @@ export function MediaSourcesManager({
 }: MediaSourcesManagerProps) {
     const { state, setState } = useListQueryState();
     const mgmt = useSourceManagement({ sources, refetch, onBusyChange });
+    const pullingEnv = usePullingEnvironment();
+    const [inspectSource, setInspectSource] = useState<ContentSource | null>(null);
 
     const filtered = useMemo(() => {
         const q = state.search.trim().toLowerCase();
@@ -118,6 +123,8 @@ export function MediaSourcesManager({
                     </Link>} />
             </div>
 
+            <PullingEnvironmentBar category="media" data={pullingEnv.data} />
+
             <MediaSourcesToolbar
                 state={state}
                 setState={setState}
@@ -160,10 +167,23 @@ export function MediaSourcesManager({
                 onToggleSelect={mgmt.toggleOne}
                 onSelectSource={onSelectSource}
                 onRequestDelete={mgmt.requestDelete}
+                onTestPull={setInspectSource}
+                pullingEnv={pullingEnv.data}
                 returnTo={returnTo}
             />
 
             <SourceManagementDialogs dialogs={mgmt.dialogs} />
+            <SourcePullWorkbenchDrawer
+                source={inspectSource}
+                open={Boolean(inspectSource)}
+                onOpenChange={(open) => {
+                    if (!open) setInspectSource(null);
+                }}
+                pullingEnv={pullingEnv.data}
+                onChanged={() => {
+                    void refetch();
+                }}
+            />
         </div>
     );
 }

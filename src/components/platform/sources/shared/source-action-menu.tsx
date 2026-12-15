@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { useRouter } from '@/lib/navigation';
 import { useQueryClient } from '@tanstack/react-query';
 import {
+    FlaskConical,
     Link as LinkIcon,
     Loader2,
     MoreHorizontal,
@@ -38,6 +39,8 @@ interface SourceActionMenuProps {
     returnTo: string;
     /** Opens the (shared) delete confirmation for this source. */
     onRequestDelete: (id: string) => void;
+    /** Optional 1-click Test Pull / Inspect workbench drawer trigger. */
+    onTestPull?: (source: ContentSource) => void;
     /** Optional compact trigger (icon only) vs. default ghost icon button. */
     align?: 'start' | 'end';
     /** Called after a successful mutation — surfaces that load from a different
@@ -54,6 +57,7 @@ export function SourceActionMenu({
     source,
     returnTo,
     onRequestDelete,
+    onTestPull,
     align = 'end',
     onChanged,
     disabled,
@@ -106,6 +110,11 @@ export function SourceActionMenu({
                 <DropdownMenuItem disabled={!source.is_active} onClick={() => run(() => runSource(source.id), 'Ingestion queued')}>
                     <Play className="mr-2 h-4 w-4" /> Run now
                 </DropdownMenuItem>
+                {onTestPull && (
+                    <DropdownMenuItem onClick={() => onTestPull(source)}>
+                        <FlaskConical className="mr-2 h-4 w-4" /> Test pull / Inspect
+                    </DropdownMenuItem>
+                )}
                 <DropdownMenuItem onClick={() => router.push(editHref)}>
                     <Pencil className="mr-2 h-4 w-4" /> Open editor
                 </DropdownMenuItem>

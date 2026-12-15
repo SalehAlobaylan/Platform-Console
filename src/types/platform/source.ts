@@ -175,6 +175,7 @@ export interface PreviewItem {
     title: string;
     excerpt?: string;
     author?: string;
+    url?: string;
     originalUrl: string;
     publishedAt?: string;
     // Rich media metadata (media sources) for the add-source preview.
@@ -202,6 +203,24 @@ export interface YoutubeResolved {
     subscriber_count?: number;
 }
 
+export type PullOriginCode =
+    | 'native'
+    | 'monid_t1_free'
+    | 'monid_t2_paid'
+    | 'official_api'
+    | 'enrichment'
+    | 'not_configured';
+
+export interface PullTrace {
+    origin: PullOriginCode | 'unknown';
+    origin_label: string;
+    adapter_id: string | null;
+    tier_used: number | string | null;
+    cached: boolean;
+    settled_cost_usd: string | null;
+    latency_ms: number;
+}
+
 export interface PreviewSourceResponse {
     success: boolean;
     message: string;
@@ -210,4 +229,71 @@ export interface PreviewSourceResponse {
     skipped: number;
     errors: number;
     items: PreviewItem[];
+    pull_trace?: PullTrace;
+}
+
+// --- Pulling Environment & Rolling Budget (GET /admin/sources/pulling-environment) ---
+
+export interface PullingRouteInfo {
+    source_type: string;
+    label: string;
+    category: 'news' | 'media' | 'dual' | string;
+    ready: boolean;
+    primary_origin_code: PullOriginCode;
+    primary_origin_label: string;
+    fallback_chain: string[];
+    monid_capability?: string;
+    tier1_free_enabled: boolean;
+    tier2_paid_enabled: boolean;
+    calls_24h: number;
+    ok_24h: number;
+    settled_cost_24h_usd: string;
+    blocker_reason?: string;
+}
+
+export interface ReservedSourceRunSummary {
+    request_id: string;
+    source_id: string;
+    source_name: string;
+    source_type: string;
+    state: string;
+    reserved_provider_calls: number;
+    reserved_items: number;
+    requested_at: string;
+    expires_at?: string;
+    age_sec: number;
+    stale: boolean;
+    stale_reason?: string;
+}
+
+export interface SourceRunBudgetSnapshot {
+    reserved_provider_calls: number;
+    max_provider_calls: number;
+    reserved_items: number;
+    max_items: number;
+    reserved_bytes: number;
+    max_bytes: number;
+    reserved_workload: number;
+    max_workload: number;
+    active_count: number;
+    stale_count: number;
+    utilization_pct: number;
+    reservations: ReservedSourceRunSummary[];
+}
+
+export interface PullingEnvironmentResponse {
+    environment: string;
+    tenant_id: string;
+    monid_configured: boolean;
+    scheduler_ready: boolean;
+    budget: SourceRunBudgetSnapshot;
+    routes: PullingRouteInfo[];
+    checked_at: string;
+}
+
+export interface ReconcileBudgetResponse {
+    settled_count: number;
+    released_provider_calls: number;
+    released_items: number;
+    budget: SourceRunBudgetSnapshot;
 }

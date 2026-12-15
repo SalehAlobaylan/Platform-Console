@@ -8,6 +8,15 @@ import type { StudioChapter } from '@/types/platform/studio';
 import { CHAPTER_SOURCE_LABELS, CHAPTER_SOURCE_HINTS } from '@/types/platform/studio';
 import { formatMs } from '@/lib/studio/chapters';
 
+const HOOK_TYPE_LABELS: Record<string, string> = {
+    result_first: 'Result first · نتيجة مباشرة',
+    question: 'Question · سؤال',
+    story: 'Story · قصة',
+    contrarian: 'Contrarian · طرح مخالف',
+    insight: 'Insight · خلاصة',
+    transition_weak: 'Weak opening · بداية ضعيفة',
+};
+
 interface ChapterListProps {
     chapters: StudioChapter[]; // sorted, ends derived
     onSeek: (ms: number) => void;
@@ -89,6 +98,37 @@ export function ChapterList({
                                 {ch.duration_bucket && (
                                     <Badge variant="outline" className="shrink-0">
                                         {ch.duration_bucket}
+                                    </Badge>
+                                )}
+                                {typeof ch.hook_score === 'number' && (
+                                    <Badge
+                                        variant={ch.hook_score >= 0.75 ? 'default' : 'outline'}
+                                        className="shrink-0"
+                                        title="First-30s standalone audio hook score"
+                                    >
+                                        Hook {Math.round(ch.hook_score * 100)}%
+                                    </Badge>
+                                )}
+                                {ch.hook_type && (
+                                    <Badge
+                                        variant={ch.hook_type === 'transition_weak' ? 'destructive' : 'secondary'}
+                                        className="shrink-0"
+                                    >
+                                        {HOOK_TYPE_LABELS[ch.hook_type] ?? ch.hook_type}
+                                    </Badge>
+                                )}
+                                {typeof ch.hook_payoff_sec === 'number' && (
+                                    <Badge variant="outline" className="shrink-0 tabular-nums">
+                                        Payoff {ch.hook_payoff_sec}s
+                                    </Badge>
+                                )}
+                                {(ch.comment_anchor_count ?? 0) > 0 && (
+                                    <Badge
+                                        variant="outline"
+                                        className="shrink-0 tabular-nums"
+                                        title="Crowd-validated comment timestamp anchors in this chapter"
+                                    >
+                                        {ch.comment_anchor_count} anchor{ch.comment_anchor_count === 1 ? '' : 's'}
                                     </Badge>
                                 )}
                                 <div className="flex-1" />

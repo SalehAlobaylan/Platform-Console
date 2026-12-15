@@ -12,10 +12,14 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { useNewsSources, useProfiles } from '@/hooks/use-discovery';
+import { usePullingEnvironment } from '@/hooks/use-pulling-environment';
 import { useSourceManagement } from '@/components/platform/sources/shared/use-source-management';
 import { SourceManagementDialogs } from '@/components/platform/sources/shared/source-management-dialogs';
 import { SourceActionMenu } from '@/components/platform/sources/shared/source-action-menu';
 import { SourceAvatar } from '@/components/platform/sources/shared/source-avatar';
+import { PullingEnvironmentBar } from '@/components/platform/sources/pulling/pulling-environment-bar';
+import { PullOriginBadge } from '@/components/platform/sources/pulling/pull-origin-badge';
+import { SourcePullWorkbenchDrawer } from '@/components/platform/sources/pulling/source-pull-workbench-drawer';
 import { NewsSectionNav } from '@/components/platform/news/news-section-nav';
 import { domainOf, newsSourceHealth } from '@/lib/sources/news-health';
 import { formatNumber } from '@/lib/utils/format';
@@ -32,6 +36,8 @@ const relative = (value?: string) => value && !Number.isNaN(new Date(value).getT
 export function NewsSourcesManager({ onBusyChange, returnTo, standalone = false }: { onBusyChange: (busy: boolean) => void; returnTo: string; standalone?: boolean }) {
     const news = useNewsSources();
     const profiles = useProfiles();
+    const pullingEnv = usePullingEnvironment();
+    const [inspectSource, setInspectSource] = useState<ContentSource | null>(null);
     const sources = useMemo(() => news.data?.data ?? [], [news.data]);
     const [legacyBusy, setLegacyBusy] = useState(false);
     const mgmt = useSourceManagement({ sources: sources as unknown as ContentSource[], refetch: news.refetch, onBusyChange: setLegacyBusy });
@@ -92,6 +98,7 @@ export function NewsSourcesManager({ onBusyChange, returnTo, standalone = false 
         <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_3rem]">
         <NewsActivityRail status={collection.status} />
         <div className="min-w-0 space-y-5 xl:col-start-1 xl:row-start-1">
+        <PullingEnvironmentBar category="news" data={pullingEnv.data} />
         <NewsCollectionControls collection={collection} disabled={legacyBusy || mgmt.selected.size > 0} selectionActive={mgmt.selected.size > 0} />
         {connectionCount > 0 && <button type="button" aria-label={`View ${connectionCount} sources needing a connection`} className="flex w-full items-center justify-between gap-3 text-left text-sm transition-colors hover:text-foreground/70" onClick={showAttention}>
             <span className="flex items-center gap-2.5"><AlertCircle className="h-4 w-4 shrink-0 text-warning" /><span>{issueTitle}</span></span><ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
@@ -147,14 +154,17 @@ export function NewsSourcesManager({ onBusyChange, returnTo, standalone = false 
                                 <TableCell className="py-3"><div className="flex min-w-0 items-center gap-3">
                                     <SourceAvatar source={{ ...source, name: source.name.replace(/^@/, '') } as unknown as ContentSource} className="hidden h-9 w-9 rounded-md bg-muted/60 text-sm text-foreground sm:inline-flex" />
                                     <div className="min-w-0 flex-1"><Link className="block max-w-full truncate text-left text-sm font-medium hover:underline sm:max-w-[350px]" dir="auto" href={`/platform/sources/${source.id}?from=${encodeURIComponent(returnTo)}`}>{source.name}</Link>
-                                        <p className="mt-0.5 truncate text-xs text-muted-foreground">{SOURCE_TYPE_LABELS[source.type as SourceType] ?? source.type}{domainOf(source.feed_url) && <><span className="mx-1.5 text-muted-foreground/40">·</span>{domainOf(source.feed_url)}</>}</p>
+                                        <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+                                            <span className="truncate">{SOURCE_TYPE_LABELS[source.type as SourceType] ?? source.type}{domainOf(source.feed_url) && <><span className="mx-1.5 text-muted-foreground/40">·</span>{domainOf(source.feed_url)}</>}</span>
+                                            <PullOriginBadge sourceType={source.type} apiConfig={(source as unknown as ContentSource).api_config} pullingEnv={pullingEnv.data} compact />
+                                        </div>
                                         {issue && <button type="button" onClick={() => collection.setConnectionsOpen(true)} className="mt-1 inline-flex items-center gap-1 text-xs text-warning hover:underline"><AlertCircle className="h-3 w-3" />{issue.reason === 'telegram_not_configured' || issue.reason === 'twitter_api_not_configured' ? 'Connection needed' : 'Needs attention'}</button>}
                                     </div>
                                 </div></TableCell>
                                 <TableCell><div className="flex items-center gap-2"><Switch className="after:absolute after:-inset-x-2 after:-inset-y-3 after:content-['']" checked={source.is_active} aria-label={`Enable ${source.name}`} disabled={busy || !canManage || (!source.is_active && !canEnable)} onCheckedChange={active => collection.setSource(source.id, active)} />{checking && <Loader2 className="h-3.5 w-3.5 animate-spin text-muted-foreground" />}</div></TableCell>
                                 <TableCell className="hidden text-sm md:table-cell"><p className={cn('text-xs', health.status === 'stale' ? 'text-warning' : 'text-muted-foreground')}>{health.status === 'new' ? 'Not checked yet' : health.status === 'unknown' ? 'Result pending' : health.status === 'stale' ? 'Needs attention' : 'Successful'}</p>{checkTime && <p className="mt-1 text-xs text-muted-foreground">{checkTime}</p>}</TableCell>
                                 <TableCell className="hidden text-right text-sm tabular-nums text-muted-foreground sm:table-cell">{formatNumber(source.items_count)}</TableCell>
-                                <TableCell><SourceActionMenu source={source as unknown as ContentSource} returnTo={returnTo} onRequestDelete={mgmt.requestDelete} onChanged={changed} disabled={busy || !canManage} hideActivation /></TableCell>
+                                <TableCell><SourceActionMenu source={source as unknown as ContentSource} returnTo={returnTo} onRequestDelete={mgmt.requestDelete} onTestPull={setInspectSource} onChanged={changed} disabled={busy || !canManage} hideActivation /></TableCell>
                             </TableRow>;
                         })}
                 </TableBody>
@@ -164,5 +174,12 @@ export function NewsSourcesManager({ onBusyChange, returnTo, standalone = false 
         </div>
         <SourceManagementDialogs dialogs={mgmt.dialogs} />
         <NewsCollectionDialogs collection={collection} />
+        <SourcePullWorkbenchDrawer
+            source={inspectSource}
+            open={Boolean(inspectSource)}
+            onOpenChange={(open) => { if (!open) setInspectSource(null); }}
+            pullingEnv={pullingEnv.data}
+            onChanged={changed}
+        />
     </div>;
 }

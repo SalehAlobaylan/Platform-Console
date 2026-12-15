@@ -88,12 +88,21 @@ function MediaSuggestionCard({ suggestion, relationship, onApprove, onReject, on
     const subs = ev?.subscribers ?? suggestion.health?.subscribers ?? 0;
     const sample = suggestion.sample_items ?? [];
     const relationshipBadge = relationshipMeta(relationship);
-    const approveBlocked = relationship?.relationship === 'duplicate' || relationship?.relationship === 'already_approved';
-    const approveLabel = relationship?.relationship === 'already_approved'
-        ? 'Already added'
-        : relationship?.relationship === 'duplicate'
-          ? 'Duplicate'
-          : 'Approve';
+    const notAcquirable = suggestion.health?.playback_acquirable === false;
+    const approveBlocked =
+        notAcquirable ||
+        relationship?.relationship === 'duplicate' ||
+        relationship?.relationship === 'already_approved';
+    const approveLabel = notAcquirable
+        ? 'Not acquirable'
+        : relationship?.relationship === 'already_approved'
+          ? 'Already added'
+          : relationship?.relationship === 'duplicate'
+            ? 'Duplicate'
+            : 'Approve';
+    const outlierHitRate = suggestion.outlier_hit_rate ?? suggestion.health?.outlier_hit_rate;
+    const outlierSampleSize = suggestion.outlier_sample_size ?? suggestion.health?.outlier_sample_size;
+    const breakoutRatio = suggestion.breakout_ratio ?? suggestion.health?.breakout_ratio;
     const audioFirst = suggestion.type === 'YOUTUBE' ? suggestion.health?.audio_first : undefined;
     const category = suggestion.health?.category;
     const score = suggestion.relevance_score ?? suggestion.confidence;
@@ -163,6 +172,26 @@ function MediaSuggestionCard({ suggestion, relationship, onApprove, onReject, on
                                     <Scissors className="h-3 w-3" /> Needs trimming
                                 </Badge>
                             )}
+                            {notAcquirable && (
+                                <Badge variant="destructive" className="gap-1">
+                                    Not acquirable (no RSS/YT)
+                                </Badge>
+                            )}
+                            {typeof outlierHitRate === 'number' && typeof outlierSampleSize === 'number' && outlierSampleSize >= 5 && (
+                                <Badge variant="secondary" className="font-mono text-[11px]" dir="ltr">
+                                    Outlier {(outlierHitRate * 100).toFixed(0)}% (n={outlierSampleSize})
+                                </Badge>
+                            )}
+                            {typeof breakoutRatio === 'number' && breakoutRatio >= 1.5 && (
+                                <Badge variant="outline" className="font-mono text-[11px]" dir="ltr">
+                                    Breakout {breakoutRatio.toFixed(1)}×
+                                </Badge>
+                            )}
+                            {suggestion.bridge_provenance?.bridge_source_platform && (
+                                <Badge variant="outline" className="text-[11px]">
+                                    Bridged via {suggestion.bridge_provenance.bridge_source_platform}
+                                </Badge>
+                            )}
                         </div>
                     </div>
                 </div>
@@ -218,6 +247,9 @@ export function MediaSettings({ config }: { config: DiscoveryConfig }) {
         { key: 'podcast_discovery_enabled', label: 'Podcasts (iTunes/RSS)', hint: 'Topical adjacency + show-notes' },
         { key: 'youtube_related_enabled', label: 'YouTube featured', hint: 'Owner-curated featured channels (probe first)' },
         { key: 'apple_related_enabled', label: 'Apple “also subscribed”', hint: 'Co-listen graph (probe first)' },
+        { key: 'spotify_discovery_enabled', label: 'Spotify podcasts', hint: 'Discover Spotify shows and resolve RSS feeds via iTunes' },
+        { key: 'short_form_bridge_enabled', label: 'Short-form podcast bridge', hint: 'Resolve viral TikTok/Reels podcast clips to parent YouTube/RSS shows' },
+        { key: 'reddit_discovery_enabled', label: 'Reddit graph', hint: 'Mine Arabic subreddit citations into PageRank authority' },
         { key: 'automation_enabled', label: 'Scheduled sweeps', hint: 'Run discovery automatically on a cadence' },
     ];
     return (
@@ -251,6 +283,64 @@ export function MediaSettings({ config }: { config: DiscoveryConfig }) {
                         onBlur={(e) => {
                             const v = Math.max(0, Math.floor(Number(e.target.value)));
                             if (v !== config.media_initial_max_episodes) set({ media_initial_max_episodes: v });
+                        }}
+                        className="h-9 w-20"
+                    />
+                </label>
+                {/* Plan 02 hybrid outlier initial backfill strategy */}
+                <label className="flex items-center justify-between gap-3 rounded-md border p-3 sm:col-span-2">
+                    <div className="min-w-0">
+                        <p className="text-sm font-medium">Initial backfill strategy</p>
+                        <p className="text-xs text-muted-foreground">
+                            Hybrid selects the 2 newest + top 3 channel-outlier episodes (≥ {config.outlier_min_multiplier ?? 2}× median) inside the max-episodes cap.
+                        </p>
+                    </div>
+                    <select
+                        className="h-9 rounded-md border border-input bg-background px-2.5 text-xs"
+                        value={config.media_initial_backfill_strategy ?? 'newest_only'}
+                        onChange={(e) =>
+                            set({
+                                media_initial_backfill_strategy:
+                                    e.target.value === 'hybrid_outlier' ? 'hybrid_outlier' : 'newest_only',
+                            })
+                        }
+                    >
+                        <option value="newest_only">Newest only</option>
+                        <option value="hybrid_outlier">Hybrid (newest + top outliers)</option>
+                    </select>
+                </label>
+                <label className="flex items-center justify-between gap-3 rounded-md border p-3">
+                    <div className="min-w-0">
+                        <p className="text-sm font-medium">Graph outlier weight</p>
+                        <p className="text-xs text-muted-foreground">Weight for channel outlier momentum in graph promotion (0..1)</p>
+                    </div>
+                    <Input
+                        type="number"
+                        min={0}
+                        max={1}
+                        step={0.05}
+                        defaultValue={config.weight_outlier ?? 0}
+                        onBlur={(e) => {
+                            const v = Math.max(0, Math.min(1, Number(e.target.value) || 0));
+                            if (v !== config.weight_outlier) set({ weight_outlier: v });
+                        }}
+                        className="h-9 w-20"
+                    />
+                </label>
+                <label className="flex items-center justify-between gap-3 rounded-md border p-3">
+                    <div className="min-w-0">
+                        <p className="text-sm font-medium">Outlier multiplier floor</p>
+                        <p className="text-xs text-muted-foreground">Minimum views ÷ channel median to qualify as an outlier</p>
+                    </div>
+                    <Input
+                        type="number"
+                        min={1}
+                        max={20}
+                        step={0.5}
+                        defaultValue={config.outlier_min_multiplier ?? 2}
+                        onBlur={(e) => {
+                            const v = Math.max(1, Number(e.target.value) || 2);
+                            if (v !== config.outlier_min_multiplier) set({ outlier_min_multiplier: v });
                         }}
                         className="h-9 w-20"
                     />

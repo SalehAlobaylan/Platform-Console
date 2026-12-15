@@ -69,6 +69,8 @@ export function Timeline({
               ' L100,100 Z'
             : null;
 
+    const commentAnchors = chapters.flatMap((ch) => ch.comment_anchors ?? []);
+
     return (
         <div className="space-y-1">
             {heatmapPath && (
@@ -112,6 +114,21 @@ export function Timeline({
                         </div>
                     );
                 })}
+
+                {/* Crowd comment-timestamp anchor pins */}
+                {commentAnchors.map((anchor, idx) => (
+                    <button
+                        key={`ca-${anchor.timestamp_ms}-${idx}`}
+                        type="button"
+                        onPointerDown={(e) => {
+                            e.stopPropagation();
+                            onSeek(anchor.timestamp_ms);
+                        }}
+                        className="absolute bottom-0.5 z-10 h-2.5 w-2.5 -translate-x-1/2 rounded-full border border-background bg-amber-500 shadow-sm hover:scale-125"
+                        style={{ left: pct(anchor.timestamp_ms) }}
+                        title={`${formatMs(anchor.timestamp_ms)} (×${anchor.cluster_count}): ${anchor.excerpt_clean}`}
+                    />
+                ))}
 
                 {/* Draggable boundary handles (skip the first — pinned at 0) */}
                 {chapters.map((ch, i) =>

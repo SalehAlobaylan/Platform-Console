@@ -209,3 +209,25 @@ it('shows an explicit failed activity read rather than an empty history', () => 
   fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
   expect(retry).toHaveBeenCalledTimes(1);
 });
+it('renders hydrated collectors and token estimate when present', () => {
+  render(
+    <OperatorSourcesDetails
+      locale="en"
+      question="Why did YouTube yield 0 items?"
+      reply={reply}
+      evidence={[source]}
+      selectedCollectors={[
+        'external_providers.adapter_health',
+        'ai_economics.spend_and_budgets',
+      ]}
+      packetTokenEstimate={1400}
+      onRetry={jest.fn()}
+      onAll={jest.fn()}
+      onFollow={jest.fn()}
+    />
+  );
+  const section = screen.getByTestId('operator-hydrated-collectors');
+  expect(section).toHaveTextContent('Hydrated collectors');
+  expect(section).toHaveTextContent('external_providers.adapter_health');
+  expect(section).toHaveTextContent('~1400 tok');
+});

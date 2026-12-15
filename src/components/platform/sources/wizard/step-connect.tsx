@@ -6,6 +6,7 @@ import { ConnectYoutube } from './connect/youtube';
 import { ConnectTelegram } from './connect/telegram';
 import { ConnectRss } from './connect/rss';
 import { ConnectPodcast } from './connect/podcast';
+import { ConnectReddit } from './connect/reddit';
 import { ConnectGeneric, ConnectManual } from './connect/generic';
 
 interface StepConnectProps {
@@ -75,11 +76,13 @@ export function StepConnect({ state, dispatch }: StepConnectProps) {
             );
         case 'REDDIT':
             return (
-                <ConnectGeneric
-                    value={state.feedUrl}
-                    onChange={setUrl}
-                    label="Subreddit URL"
-                    placeholder="https://www.reddit.com/r/programming"
+                <ConnectReddit
+                    feedUrl={state.feedUrl}
+                    reddit={state.reddit}
+                    currentName={state.name}
+                    onFeedUrl={setUrl}
+                    onPatch={(patch) => dispatch({ kind: 'patch_reddit', patch })}
+                    onSuggestName={(name) => dispatch({ kind: 'set_name', name })}
                 />
             );
         case 'MANUAL':

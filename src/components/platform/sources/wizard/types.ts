@@ -26,6 +26,17 @@ export interface TelegramConfig {
     min_text_length?: number;
 }
 
+export type RedditSort = 'hot' | 'new' | 'top';
+export type RedditPullMode = 'auto' | 'monid' | 'official';
+
+export interface RedditConfig {
+    subreddit?: string;
+    sort: RedditSort;
+    min_score?: number;
+    limit?: number;
+    pull_mode: RedditPullMode;
+}
+
 export interface WizardState {
     step: WizardStep;
     type: SourceType | null;
@@ -36,6 +47,7 @@ export interface WizardState {
     isActive: boolean;
     youtube: YoutubeConfig;
     telegram: TelegramConfig;
+    reddit: RedditConfig;
     previewResult: PreviewSourceResponse | null;
     hasPreviewedSinceLastEdit: boolean;
 }
@@ -50,6 +62,7 @@ export const initialWizardState: WizardState = {
     isActive: true,
     youtube: { max_results: 20 },
     telegram: { media_types: ['audio', 'voice'], min_duration_sec: 120 },
+    reddit: { sort: 'hot', limit: 25, pull_mode: 'auto' },
     previewResult: null,
     hasPreviewedSinceLastEdit: false,
 };
@@ -64,6 +77,7 @@ export type WizardAction =
     | { kind: 'set_is_active'; active: boolean }
     | { kind: 'patch_youtube'; patch: Partial<YoutubeConfig> }
     | { kind: 'patch_telegram'; patch: Partial<TelegramConfig> }
+    | { kind: 'patch_reddit'; patch: Partial<RedditConfig> }
     | { kind: 'toggle_telegram_media'; media: TelegramMediaType; on: boolean }
     | { kind: 'set_preview_result'; result: PreviewSourceResponse | null }
     | { kind: 'mark_edited' };
@@ -108,6 +122,12 @@ export function wizardReducer(state: WizardState, action: WizardAction): WizardS
             return {
                 ...state,
                 telegram: { ...state.telegram, ...action.patch },
+                hasPreviewedSinceLastEdit: false,
+            };
+        case 'patch_reddit':
+            return {
+                ...state,
+                reddit: { ...state.reddit, ...action.patch },
                 hasPreviewedSinceLastEdit: false,
             };
         case 'toggle_telegram_media': {
@@ -161,6 +181,23 @@ export function deriveTelegramUsername(url: string): string | undefined {
     }
 }
 
+/** Reddit URL, r/<name>, or bare subreddit name → clean subreddit slug (without r/). */
+export function deriveRedditSubreddit(input: string): string | undefined {
+    const trimmed = input.trim();
+    if (!trimmed) return undefined;
+    if (/^https?:\/\//i.test(trimmed)) {
+        try {
+            const u = new URL(trimmed);
+            const match = u.pathname.match(/\/r\/([A-Za-z0-9_]+)/i);
+            return match?.[1];
+        } catch {
+            return undefined;
+        }
+    }
+    const stripped = trimmed.replace(/^\/?r\//i, '').replace(/\/.*$/, '');
+    return /^[A-Za-z0-9_]{2,50}$/.test(stripped) ? stripped : undefined;
+}
+
 /**
  * Step 2 (connect) is valid when the per-type required input is provided
  * and looks reasonable. MANUAL has no URL, so it's always valid here.
@@ -211,6 +248,18 @@ export function buildApiConfig(state: WizardState): Record<string, unknown> | un
         if (t.max_results) cfg.max_results = t.max_results;
         if (t.max_age_hours) cfg.max_age_hours = t.max_age_hours;
         if (t.min_text_length) cfg.min_text_length = t.min_text_length;
+        return cfg;
+    }
+    if (state.type === 'REDDIT') {
+        const r = state.reddit;
+        const subreddit = r.subreddit?.trim() || deriveRedditSubreddit(state.feedUrl);
+        const cfg: Record<string, unknown> = {
+            sort: r.sort || 'hot',
+            pull_mode: r.pull_mode || 'auto',
+        };
+        if (subreddit) cfg.subreddit = subreddit;
+        if (typeof r.min_score === 'number' && r.min_score >= 0) cfg.min_score = r.min_score;
+        if (typeof r.limit === 'number' && r.limit > 0) cfg.limit = r.limit;
         return cfg;
     }
     return undefined;
@@ -267,6 +316,22 @@ export function sourceToWizardState(source: ContentSource): WizardState {
             max_age_hours: typeof cfg.max_age_hours === 'number' ? cfg.max_age_hours : undefined,
             min_text_length:
                 typeof cfg.min_text_length === 'number' ? cfg.min_text_length : undefined,
+        },
+        reddit: {
+            subreddit:
+                typeof cfg.subreddit === 'string'
+                    ? cfg.subreddit
+                    : deriveRedditSubreddit(source.feed_url ?? ''),
+            sort:
+                cfg.sort === 'new' || cfg.sort === 'top' || cfg.sort === 'hot'
+                    ? cfg.sort
+                    : 'hot',
+            min_score: typeof cfg.min_score === 'number' ? cfg.min_score : undefined,
+            limit: typeof cfg.limit === 'number' ? cfg.limit : 25,
+            pull_mode:
+                cfg.pull_mode === 'monid' || cfg.pull_mode === 'official'
+                    ? cfg.pull_mode
+                    : 'auto',
         },
         previewResult: null,
         hasPreviewedSinceLastEdit: false,

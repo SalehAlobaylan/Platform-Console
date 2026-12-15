@@ -60,6 +60,27 @@ const fieldNames: Record<string, [string, string]> = {
   mode: ['Mode', 'الوضع'],
   reason: ['Reason', 'السبب'],
   paused: ['Paused', 'متوقف'],
+  selected_collectors: ['Hydrated collectors', 'جامعو الأدلة المحدّدون'],
+  packet_token_estimate: ['Packet token estimate', 'تقدير رموز الحزمة'],
+  provenance_code: ['Adapter provenance', 'مصدر نتيجة المحوّل'],
+  upstream_confirmed_empty: [
+    'Upstream confirmed empty',
+    'المصدر الأصلي فارغ مؤكدًا',
+  ],
+  tier0_degraded_fallback_disabled: [
+    'Tier 0 degraded (fallback disabled)',
+    'تدهور المستوى 0 (البديل معطّل)',
+  ],
+  tier1_quota_exhausted_tier2_capped: [
+    'Tier 1 quota exhausted / Tier 2 capped',
+    'نفاد حصة المستوى 1 / سقف المستوى 2',
+  ],
+  adapter_schema_drift: ['Adapter schema drift', 'انجراف مخطط المحوّل'],
+  unknown_missing_receipt: [
+    'Unknown (missing receipt)',
+    'غير معروف (إيصال مفقود)',
+  ],
+  not_enabled: ['Not enabled', 'غير مفعّل'],
 };
 function label(key: string, locale: OperatorLocale) {
   return (
@@ -79,6 +100,11 @@ function sourceName(item: OperatorEvidence, locale: OperatorLocale) {
     source: ['Source record', 'سجل المصدر'],
     source_run: ['Source run', 'تشغيل المصدر'],
     retention_policy: ['Retention policy', 'سياسة الاحتفاظ'],
+    external_providers: [
+      'External provider provenance',
+      'مصدر المزوّد الخارجي',
+    ],
+    adapter_health: ['Adapter health & provenance', 'صحة ومصدر المحوّل'],
   };
   return names[key]?.[locale === 'ar' ? 1 : 0] ?? label(key, locale);
 }
@@ -337,6 +363,8 @@ export function OperatorSourcesDetails({
   reply,
   evidence,
   selectedIDs = [],
+  selectedCollectors,
+  packetTokenEstimate,
   loading,
   error,
   onRetry,
@@ -348,6 +376,8 @@ export function OperatorSourcesDetails({
   reply?: OperatorMessage;
   evidence: OperatorEvidence[];
   selectedIDs?: string[];
+  selectedCollectors?: string[];
+  packetTokenEstimate?: number | null;
   loading?: boolean;
   error?: boolean;
   onRetry: () => void;
@@ -368,6 +398,30 @@ export function OperatorSourcesDetails({
     <div className="space-y-4 p-4">
       <AnswerScope locale={locale} question={question} at={reply?.created_at} />
       <p className="text-xs leading-5 text-muted-foreground">{t.sourcesHelp}</p>
+      {selectedCollectors && selectedCollectors.length > 0 ? (
+        <section
+          data-testid="operator-hydrated-collectors"
+          className="space-y-1.5 rounded-lg border bg-muted/30 p-2.5 text-xs"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="font-medium text-foreground">
+              {locale === 'ar' ? 'جامعو الأدلة المحدّدون' : 'Hydrated collectors'}
+            </span>
+            {packetTokenEstimate !== null && packetTokenEstimate !== undefined ? (
+              <bdi dir="ltr" className="font-mono text-muted-foreground">
+                ~{packetTokenEstimate} tok
+              </bdi>
+            ) : null}
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {selectedCollectors.map((collectorKey) => (
+              <Badge key={collectorKey} variant="outline" className="font-mono text-[11px]">
+                <bdi dir="ltr">{collectorKey}</bdi>
+              </Badge>
+            ))}
+          </div>
+        </section>
+      ) : null}
       {selected.size ? (
         <Button size="sm" variant="outline" onClick={onAll}>
           {t.allSources}

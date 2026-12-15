@@ -4,6 +4,8 @@ import type {
     PolicyResponse,
     PurgeRequest,
     PurgeResponse,
+    QuarantineMissingRequest,
+    QuarantineMissingResponse,
     ReconcileResponse,
     StorageArtifactEventsResponse,
     StorageCandidatesParams,
@@ -92,4 +94,11 @@ export async function listSweepRuns(limit = 50): Promise<SweepRunsResponse> {
 /** POST /admin/storage/reconcile */
 export async function reconcileStorage(): Promise<ReconcileResponse> {
     return cmsClient.post<ReconcileResponse>('/admin/storage/reconcile');
+}
+
+/** POST /admin/storage/reconcile/quarantine-missing */
+export async function quarantineMissingStorageItems(
+    data?: QuarantineMissingRequest
+): Promise<QuarantineMissingResponse> {
+    return cmsClient.post<QuarantineMissingResponse>('/admin/storage/reconcile/quarantine-missing', data ?? {});
 }

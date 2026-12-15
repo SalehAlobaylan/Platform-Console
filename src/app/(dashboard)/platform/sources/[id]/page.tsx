@@ -1,8 +1,9 @@
 'use client';
 
+import { useState } from 'react';
 import { useRouter, useSearchParams } from '@/lib/navigation';
 import Link from '@/lib/console-link';
-import { ArrowLeft, Play, Loader2 } from 'lucide-react';
+import { ArrowLeft, FlaskConical, Play, Loader2 } from 'lucide-react';
 import { formatDistanceToNow } from 'date-fns';
 
 import { Button } from '@/components/ui/button';
@@ -10,6 +11,9 @@ import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { SourceWizard } from '@/components/platform/sources/wizard/source-wizard';
+import { PullOriginBadge } from '@/components/platform/sources/pulling/pull-origin-badge';
+import { SourcePullWorkbenchDrawer } from '@/components/platform/sources/pulling/source-pull-workbench-drawer';
+import { usePullingEnvironment } from '@/hooks/use-pulling-environment';
 import { useRecentConsoleRecord } from '@/hooks/use-recent-console-record';
 import { useSource, useUpdateSource, useRunSource } from '@/hooks/use-sources';
 import { SOURCE_TYPE_LABELS } from '@/types/platform/source';
@@ -27,7 +31,9 @@ export default function SourceDetailPage({ id }: SourceDetailPageProps) {
     // Feeds Finding); fall back to the Sources dashboard.
     const from = searchParams.get('from') || '/platform/sources';
 
-    const { data: source, isLoading, error } = useSource(id);
+    const { data: source, isLoading, error, refetch } = useSource(id);
+    const pullingEnv = usePullingEnvironment();
+    const [workbenchOpen, setWorkbenchOpen] = useState(false);
     useRecentConsoleRecord('source', source?.id === id && !error ? source.id : undefined, source?.name, source?.type);
     const updateMutation = useUpdateSource();
     const runMutation = useRunSource();
@@ -109,30 +115,41 @@ export default function SourceDetailPage({ id }: SourceDetailPageProps) {
                         )}
                     </div>
                     <div>
-                        <div className="flex items-center gap-3">
+                        <div className="flex flex-wrap items-center gap-2.5">
                             <h1 className="text-3xl font-bold tracking-tight">{source.name}</h1>
                             <Badge variant={source.is_active ? 'success' : 'secondary'}>
                                 {source.is_active ? 'Active' : 'Disabled'}
                             </Badge>
+                            <PullOriginBadge
+                                sourceType={source.type}
+                                apiConfig={source.api_config}
+                                pullingEnv={pullingEnv.data}
+                            />
                         </div>
                         <p className="text-muted-foreground">
                             {SOURCE_TYPE_LABELS[source.type as SourceType]}
                         </p>
                     </div>
                 </div>
-                <Button onClick={handleRun} disabled={runMutation.isPending}>
-                    {runMutation.isPending ? (
-                        <>
-                            <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                            Running...
-                        </>
-                    ) : (
-                        <>
-                            <Play className="mr-2 h-4 w-4" />
-                            Run Now
-                        </>
-                    )}
-                </Button>
+                <div className="flex items-center gap-2">
+                    <Button variant="outline" onClick={() => setWorkbenchOpen(true)}>
+                        <FlaskConical className="mr-2 h-4 w-4" />
+                        Test Pull
+                    </Button>
+                    <Button onClick={handleRun} disabled={runMutation.isPending}>
+                        {runMutation.isPending ? (
+                            <>
+                                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                                Running...
+                            </>
+                        ) : (
+                            <>
+                                <Play className="mr-2 h-4 w-4" />
+                                Run Now
+                            </>
+                        )}
+                    </Button>
+                </div>
             </div>
 
             {/* Metadata */}
@@ -178,6 +195,16 @@ export default function SourceDetailPage({ id }: SourceDetailPageProps) {
                     isSubmitting={updateMutation.isPending}
                 />
             </div>
+
+            <SourcePullWorkbenchDrawer
+                source={source}
+                open={workbenchOpen}
+                onOpenChange={setWorkbenchOpen}
+                pullingEnv={pullingEnv.data}
+                onChanged={() => {
+                    void refetch();
+                }}
+            />
         </div>
     );
 }

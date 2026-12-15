@@ -49,6 +49,13 @@ export interface SuggestionHealth {
     // pasted podcast shelf — drives the card's "Podcast" badge.
     is_podcast?: boolean;
     episode_count?: number;
+    // Plan 02 outlier momentum & acquirability signals
+    outlier_hit_rate?: number;
+    breakout_ratio?: number;
+    outlier_sample_size?: number;
+    channel_median_views?: number;
+    playback_acquirable?: boolean;
+    spotify_show_id?: string;
 }
 
 export type SuggestionStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
@@ -85,6 +92,17 @@ export interface SourceSuggestion {
     sample_items?: SuggestionSampleItem[];
     evidence?: SuggestionEvidence;
     discovered_via?: string;
+    outlier_hit_rate?: number;
+    breakout_ratio?: number;
+    outlier_sample_size?: number;
+    bridge_provenance?: {
+        bridge_source_platform?: string;
+        bridge_handle_key?: string;
+        resolution_method?: string;
+        resolution_confidence?: number;
+        sample_clip_views_max?: number;
+        resolved_parent_key?: string;
+    };
     category?: 'news' | 'media';
     status: SuggestionStatus;
     reject_reason?: string;
@@ -143,7 +161,17 @@ export interface DiscoveryConfig {
     podcast_discovery_enabled: boolean;
     youtube_related_enabled: boolean;
     apple_related_enabled: boolean;
+    // Plan 02 multi-platform contributors & hybrid outlier backfill
+    reddit_discovery_enabled?: boolean;
+    spotify_discovery_enabled?: boolean;
+    short_form_bridge_enabled?: boolean;
+    weight_outlier?: number;
     media_initial_max_episodes: number;
+    media_initial_backfill_strategy?: 'newest_only' | 'hybrid_outlier';
+    media_initial_newest_count?: number;
+    media_initial_outlier_count?: number;
+    outlier_min_sample_size?: number;
+    outlier_min_multiplier?: number;
     graph_build_interval_hours: number;
     promotion_threshold: number;
     weight_citation: number;

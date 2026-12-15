@@ -10,6 +10,33 @@ export interface StudioSegment {
     text: string;
 }
 
+export type ChapterHookType =
+    | 'result_first'
+    | 'question'
+    | 'story'
+    | 'contrarian'
+    | 'insight'
+    | 'transition_weak';
+
+export interface StudioCommentAnchor {
+    timestamp_ms: number;
+    like_weight: number;
+    cluster_count: number;
+    excerpt_clean: string;
+}
+
+export interface StudioUpstreamSignal {
+    comparable_format: string;
+    sample_size: number;
+    channel_median_views?: number | null;
+    item_views?: number | null;
+    channel_subscribers?: number | null;
+    outlier_multiplier?: number | null;
+    breakout_ratio?: number | null;
+    prescreen_status: string;
+    prescreen_reason?: string | null;
+}
+
 export interface StudioChapter {
     id?: string; // server id (absent for unsaved working-set chapters)
     title: string;
@@ -26,6 +53,13 @@ export interface StudioChapter {
     needs_review_reason?: string | null;
     duration_bucket?: string | null;
     child_content_item_id?: string | null;
+    // Plan 03 first-30s audio hook audit & crowd comment anchors
+    hook_score?: number | null;
+    hook_type?: ChapterHookType | string | null;
+    hook_payoff_sec?: number | null;
+    comment_anchor_count?: number;
+    comment_anchors?: StudioCommentAnchor[] | null;
+    hook_audit_version?: string | null;
 }
 
 export interface HeatmapPoint {
@@ -54,6 +88,8 @@ export interface StudioContent {
     // Download-time engagement signals (YouTube "most replayed" + SponsorBlock).
     heatmap?: HeatmapPoint[];
     sponsor_segments?: SponsorSegment[];
+    // Plan 03 upstream outlier telemetry & pre-screen status.
+    upstream_signal?: StudioUpstreamSignal | null;
 }
 
 export interface StudioTranscript {

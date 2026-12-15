@@ -29,6 +29,7 @@ export interface StorageProofMetrics {
     parent_source_bytes: number;
     recoverable_deleted_count: number;
     missing_count: number;
+    missing_tracked_gap_bytes?: number;
     cold_enabled: boolean;
 }
 
@@ -210,6 +211,21 @@ export interface SweepRunsResponse {
     total: number;
 }
 
+export interface ReconcileMissingItem {
+    content_item_id: string;
+    title?: string;
+    type: string;
+    status: string;
+    is_feed_unit: boolean;
+    feed_visibility: string;
+    file_size_bytes: number;
+    missing_keys: string[];
+    missing_manifest_count: number;
+    missing_media: boolean;
+    missing_thumbnail_only: boolean;
+    quarantinable: boolean;
+}
+
 export interface ReconcileResponse {
     orphan_keys: string[];
     missing_objects: string[];
@@ -219,6 +235,33 @@ export interface ReconcileResponse {
     scanned_cms_item_count?: number;
     partial?: boolean;
     truncated_reason?: string;
+    missing_item_count?: number;
+    quarantinable_item_count?: number;
+    missing_tracked_bytes?: number;
+    reconcile_digest?: string;
+    missing_items?: ReconcileMissingItem[];
+}
+
+export interface QuarantineMissingRequest {
+    content_ids?: string[];
+    dry_run?: boolean;
+    reason?: string;
+}
+
+export interface QuarantineSkippedItem {
+    content_item_id: string;
+    reason: string;
+}
+
+export interface QuarantineMissingResponse {
+    dry_run: boolean;
+    quarantined_count: number;
+    deactivated_manifest_count: number;
+    reconciled_bytes: number;
+    skipped_count: number;
+    quarantined_ids: string[];
+    skipped_items?: QuarantineSkippedItem[];
+    message: string;
 }
 
 export interface StorageArtifactEvent {

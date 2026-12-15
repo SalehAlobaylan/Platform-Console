@@ -50,6 +50,8 @@ import {
 } from '@/hooks/use-ai-spend';
 import * as api from '@/lib/api/cms/ai-spend';
 import { PlatformEconomics } from '@/components/platform/economics/platform-economics';
+import { ExternalProvidersPanel } from '@/components/platform/economics/external-providers-panel';
+import { DecisionEnginePanel } from '@/components/platform/economics/decision-engine-panel';
 
 const date = (s?: string | null) =>
   s ? new Date(s).toLocaleString() : 'No evidence';
@@ -59,7 +61,9 @@ const inputClass =
   'rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2';
 const spendClasses = [
   'llm',
+  'decision_s1',
   'stt_api',
+  'external_data',
   'embedding',
   'rerank',
   'image_embed',
@@ -92,6 +96,8 @@ const tabs = [
   'Users',
   'Budgets',
   'Usage',
+  'External data',
+  'Decision engine',
   'Savings & compute',
   'Reconciliation',
   'Episodes',
@@ -103,6 +109,8 @@ const tabLabels: Record<Tab, string> = {
   Users: 'Users',
   Usage: 'Activity',
   Budgets: 'Budgets',
+  'External data': 'External data',
+  'Decision engine': 'Decision engine',
   'Savings & compute': 'Savings & compute',
   Reconciliation: 'Billing',
   Episodes: 'Attention',
@@ -591,6 +599,8 @@ export default function EconomicsPage() {
     { key: 'Budgets', label: 'Budgets' },
     { key: 'Reconciliation', label: 'Billing' },
     { key: 'Episodes', label: 'Attention', badge: openAttentionCount },
+    { key: 'External data', label: 'External data' },
+    { key: 'Decision engine', label: 'Decision engine' },
     { key: 'Debug', label: 'Diagnostics', icon: Settings2 },
   ];
 
@@ -2353,6 +2363,10 @@ export default function EconomicsPage() {
           </Panel>
         </div>
       )}
+
+      {/* EXTERNAL DATA (PLAN 01 PROVIDER MESH) */}
+      {tab === 'External data' && <ExternalProvidersPanel />}
+      {tab === 'Decision engine' && <DecisionEnginePanel canEdit={canEdit} />}
 
       {/* DIAGNOSTICS (DEBUG) */}
       {tab === 'Debug' && (

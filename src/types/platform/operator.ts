@@ -101,3 +101,51 @@ export interface OperatorToolDescriptor {
   affected_domains: string[];
   localized_action_key: string;
 }
+
+export type OperatorEstimationBasis = 'exact' | 'bounded_upper' | 'unavailable';
+
+export interface OperatorCostEstimate {
+  estimation_basis: OperatorEstimationBasis;
+  unavailable_reason: string | null;
+  estimated_items_affected: number;
+  estimated_external_calls: number;
+  estimated_external_usd: string | null;
+  estimated_llm_usd: string | null;
+  estimated_stt_minutes: number;
+  estimated_stt_usd: string | null;
+  estimated_total_usd: string | null;
+  budget_utilization_after_pct: number | null;
+  price_book_as_of: string;
+  estimate_digest: string;
+}
+
+export type OperatorAdapterProvenanceCode =
+  | 'upstream_confirmed_empty'
+  | 'tier0_degraded_fallback_disabled'
+  | 'tier1_quota_exhausted_tier2_capped'
+  | 'adapter_schema_drift'
+  | 'unknown_missing_receipt'
+  | 'not_enabled';
+
+export interface OperatorAdapterProvenanceEntry {
+  capability: string;
+  adapter_id: string;
+  tier: number;
+  provenance_code: OperatorAdapterProvenanceCode;
+  calls_total: number;
+  calls_empty: number;
+  calls_rate_limited: number;
+  calls_schema_drift: number;
+  calls_budget_blocked: number;
+  settled_cost_usd: string;
+  ready_items_yielded: number;
+  deep_link: string;
+}
+
+export interface OperatorAdapterProvenanceReport {
+  collector_key: string;
+  status: 'ok' | 'not_enabled' | 'unavailable';
+  window_hours: number;
+  entries: OperatorAdapterProvenanceEntry[];
+  deep_links: string[];
+}

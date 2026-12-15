@@ -284,6 +284,27 @@ const operatorCanonicalPlanSchema = z
     cancellation: z.string().min(1),
     rollback: z.string().min(1),
     contingencies: z.array(z.string().min(1)).min(1),
+    estimate_digest: z
+      .string()
+      .regex(/^[a-f0-9]{64}$/i)
+      .optional(),
+  })
+  .strict();
+
+export const operatorCostEstimateSchema = z
+  .object({
+    estimation_basis: z.enum(['exact', 'bounded_upper', 'unavailable']),
+    unavailable_reason: z.string().nullable(),
+    estimated_items_affected: z.number().int().nonnegative(),
+    estimated_external_calls: z.number().int().nonnegative(),
+    estimated_external_usd: z.string().nullable(),
+    estimated_llm_usd: z.string().nullable(),
+    estimated_stt_minutes: z.number().nonnegative(),
+    estimated_stt_usd: z.string().nullable(),
+    estimated_total_usd: z.string().nullable(),
+    budget_utilization_after_pct: z.number().nonnegative().nullable(),
+    price_book_as_of: z.string(),
+    estimate_digest: z.string(),
   })
   .strict();
 
@@ -310,6 +331,12 @@ export const operatorPlanSchema = z
     localized_action_key: z.string().min(1).optional(),
     target_type: z.string().min(1).optional(),
     canonical_plan: operatorCanonicalPlanSchema,
+    cost_estimate: operatorCostEstimateSchema.optional(),
+    estimation_basis: z.enum(['exact', 'bounded_upper', 'unavailable']).optional(),
+    estimate_digest: z
+      .string()
+      .regex(/^[a-f0-9]{64}$/i)
+      .optional(),
     affected_domains: z.array(z.string().min(1)).min(1).max(26).optional(),
     verified_effects: z
       .object({
@@ -606,6 +633,8 @@ export const operatorEvidenceListSchema = z
           .strict()
       )
       .max(500),
+    selected_collectors: z.array(z.string().min(1)).max(32).optional(),
+    packet_token_estimate: z.number().int().nonnegative().nullable().optional(),
   })
   .strict();
 

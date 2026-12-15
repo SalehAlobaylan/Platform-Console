@@ -49,6 +49,12 @@ export const saveChapters = (id: string, chapters: StudioChapter[]) =>
                     standalone_score: c.standalone_score,
                     contains_sponsor_intro: c.contains_sponsor_intro ?? false,
                     needs_review_reason: c.needs_review_reason ?? null,
+                    hook_score: c.hook_score ?? null,
+                    hook_type: c.hook_type ?? null,
+                    hook_payoff_sec: c.hook_payoff_sec ?? null,
+                    comment_anchor_count: c.comment_anchor_count ?? 0,
+                    comment_anchors: c.comment_anchors ?? undefined,
+                    hook_audit_version: c.hook_audit_version ?? null,
                 })),
             }
         )
@@ -82,5 +88,13 @@ export const compareTranscripts = (id: string) =>
     unwrap(
         cmsClient.get<CmsEnvelope<TranscriptCompareResponse>>(
             `/admin/content/${id}/transcripts/compare`
+        )
+    );
+
+export const overridePrescreen = (id: string) =>
+    unwrap(
+        cmsClient.post<CmsEnvelope<{ content_item_id: string; prescreen_status: string }>>(
+            `/admin/content/${id}/prescreen-override`,
+            {}
         )
     );

@@ -10,6 +10,7 @@ import {
     listStorageCandidates,
     listSweepRuns,
     purgeStorage,
+    quarantineMissingStorageItems,
     reconcileStorage,
     restoreStorageItem,
     runSweepNow,
@@ -18,6 +19,7 @@ import {
 } from '@/lib/api/cms/storage';
 import type {
     PurgeRequest,
+    QuarantineMissingRequest,
     StorageCandidatesParams,
     UpdatePolicyRequest,
 } from '@/types/platform/storage';
@@ -265,15 +267,41 @@ export function useReconcileStorage() {
     return useMutation({
         mutationFn: reconcileStorage,
         onSuccess: (out) => {
+            const itemNote =
+                typeof out.missing_item_count === 'number' && out.missing_item_count > 0
+                    ? ` (${out.missing_item_count} affected items)`
+                    : '';
             toast({
                 title: out.partial ? 'Reconcile completed partially' : 'Reconcile complete',
-                description: `${out.orphan_count} orphan keys, ${out.missing_count} missing objects. Scanned ${out.scanned_object_count ?? 'unknown'} objects.`,
+                description: `${out.orphan_count} orphan keys, ${out.missing_count} missing objects${itemNote}. Scanned ${out.scanned_object_count ?? 'unknown'} objects.`,
                 variant: out.partial ? 'default' : 'success',
             });
         },
         onError: (err: Error) => {
             toast({
                 title: 'Reconcile failed',
+                description: err.message,
+                variant: 'destructive',
+            });
+        },
+    });
+}
+
+export function useQuarantineMissingStorage() {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: (data?: QuarantineMissingRequest) => quarantineMissingStorageItems(data),
+        onSuccess: (out) => {
+            queryClient.invalidateQueries({ queryKey: storageKeys.all });
+            toast({
+                title: out.dry_run ? 'Quarantine preview ready' : 'Missing items quarantined',
+                description: out.message,
+                variant: 'success',
+            });
+        },
+        onError: (err: Error) => {
+            toast({
+                title: 'Quarantine failed',
                 description: err.message,
                 variant: 'destructive',
             });

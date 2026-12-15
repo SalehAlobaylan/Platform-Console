@@ -30,6 +30,7 @@ import {
     useApproveTranscript,
     useUnapproveTranscript,
     useTranscriptCompare,
+    useOverridePrescreen,
 } from '@/hooks/use-studio';
 import { useTriggerStt } from '@/hooks/use-transcription';
 import {
@@ -180,6 +181,7 @@ export function MediaStudioWorkbench({ id, selectedChapterId, compact = false }:
     const saveTranscriptMut = useSaveTranscript(id);
     const approveTranscript = useApproveTranscript(id);
     const unapproveTranscript = useUnapproveTranscript(id);
+    const overridePrescreen = useOverridePrescreen(id);
     const compare = useTranscriptCompare(id, compareOpen);
 
     // Init working state once per item (refetches after save won't clobber edits).
@@ -368,6 +370,29 @@ export function MediaStudioWorkbench({ id, selectedChapterId, compact = false }:
                                 <ShieldCheck className="mr-1 h-3 w-3" />
                                 Approved
                             </Badge>
+                        )}
+                        {content.upstream_signal?.outlier_multiplier != null && (
+                            <Badge variant="secondary" className="tabular-nums">
+                                {content.upstream_signal.outlier_multiplier.toFixed(1)}× median · n={content.upstream_signal.sample_size}
+                            </Badge>
+                        )}
+                        {content.upstream_signal?.prescreen_status && content.upstream_signal.prescreen_status !== 'not_run' && (
+                            <Badge
+                                variant={content.upstream_signal.prescreen_status === 'skipped_unsuitable' ? 'destructive' : 'outline'}
+                                title={content.upstream_signal.prescreen_reason ?? undefined}
+                            >
+                                Pre-screen: {content.upstream_signal.prescreen_status.replaceAll('_', ' ')}
+                            </Badge>
+                        )}
+                        {content.upstream_signal?.prescreen_status === 'skipped_unsuitable' && (
+                            <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() => overridePrescreen.mutate()}
+                                disabled={overridePrescreen.isPending}
+                            >
+                                {overridePrescreen.isPending ? 'Overriding…' : 'Override pre-screen'}
+                            </Button>
                         )}
                     </div>
                 </div>

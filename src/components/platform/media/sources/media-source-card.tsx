@@ -18,10 +18,11 @@ import { sourceKeys } from '@/hooks/use-sources';
 import { discoveryKeys } from '@/hooks/use-discovery';
 import { runSource } from '@/lib/api/cms/sources';
 import { SOURCE_TYPE_LABELS } from '@/types/platform/source';
-import type { ContentSource, SourceType } from '@/types/platform/source';
+import type { ContentSource, PullingEnvironmentResponse, SourceType } from '@/types/platform/source';
 import type { NewsSource } from '@/types/platform/discovery';
 import { SourceActionMenu } from '@/components/platform/sources/shared/source-action-menu';
 import { SourceAvatar } from '@/components/platform/sources/shared/source-avatar';
+import { PullOriginBadge } from '@/components/platform/sources/pulling/pull-origin-badge';
 import { HEALTH_BG, HEALTH_LABELS, HEALTH_TEXT } from '@/components/platform/sources/shared/health-meta';
 
 interface MediaSourceCardProps {
@@ -35,6 +36,8 @@ interface MediaSourceCardProps {
     onToggleSelect: (id: string) => void;
     onSelectSource?: (id: string) => void;
     onRequestDelete: (id: string) => void;
+    onTestPull?: (source: ContentSource) => void;
+    pullingEnv?: PullingEnvironmentResponse | null;
     returnTo: string;
 }
 
@@ -54,6 +57,8 @@ export function MediaSourceCard({
     onToggleSelect,
     onSelectSource,
     onRequestDelete,
+    onTestPull,
+    pullingEnv,
     returnTo,
 }: MediaSourceCardProps) {
     const queryClient = useQueryClient();
@@ -102,7 +107,7 @@ export function MediaSourceCard({
                 />
             </div>
             <div className="absolute right-2 top-2 z-10" onClick={(e) => e.stopPropagation()}>
-                <SourceActionMenu source={source} returnTo={returnTo} onRequestDelete={onRequestDelete} />
+                <SourceActionMenu source={source} returnTo={returnTo} onRequestDelete={onRequestDelete} onTestPull={onTestPull} />
             </div>
 
             <div className="flex gap-3.5 p-4 pr-12">
@@ -120,6 +125,7 @@ export function MediaSourceCard({
                         <Badge variant="outline" className="font-normal">
                             {SOURCE_TYPE_LABELS[source.type as SourceType] ?? source.type}
                         </Badge>
+                        <PullOriginBadge sourceType={source.type} apiConfig={source.api_config} pullingEnv={pullingEnv} compact />
                         <Badge variant={source.resolved_media_acquisition_mode === 'manual' ? 'secondary' : 'success'} className="font-normal">
                             {source.resolved_media_acquisition_mode === 'manual' ? 'manual download' : 'automatic download'}
                         </Badge>

@@ -61,6 +61,7 @@ import {
     formatBytes,
     usePolicyOverrides,
     usePurgeStorage,
+    useQuarantineMissingStorage,
     useReconcileStorage,
     useRestoreStorageItem,
     useRunSweepNow,
@@ -147,6 +148,7 @@ export default function StoragePage() {
     const sweepRuns = useSweepRuns();
     const runSweep = useRunSweepNow();
     const reconcile = useReconcileStorage();
+    const quarantineMissing = useQuarantineMissingStorage();
 
     // Page-level status pill — what the operator sees at a glance.
     // Priority: aggregation error > over-quota > warn (>=80%) > ok.
@@ -328,6 +330,13 @@ export default function StoragePage() {
                     onReconcile={() => reconcile.mutate()}
                     reconciling={reconcile.isPending}
                     reconcileResult={reconcile.data}
+                    onQuarantineMissing={(contentIds) =>
+                        quarantineMissing.mutate(
+                            { content_ids: contentIds },
+                            { onSuccess: () => reconcile.mutate() }
+                        )
+                    }
+                    quarantining={quarantineMissing.isPending}
                 />
             </section>
         </div>
@@ -552,9 +561,28 @@ function StorageCockpit({
                     <ProofMetric
                         label="Recovery"
                         value={proof.cold_enabled ? 'Cold ready' : 'No cold tier'}
-                        detail={`${proof.recoverable_deleted_count} recoverable deleted`}
+                        detail={`${proof.recoverable_deleted_count} recoverable · ${proof.missing_count} missing`}
                     />
                 </div>
+
+                {(proof.missing_tracked_gap_bytes ?? 0) > 0 && (
+                    <div className="flex flex-wrap items-start justify-between gap-3 rounded border border-red-500/40 bg-red-500/10 p-3 text-sm">
+                        <div className="flex items-start gap-2">
+                            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-red-400" />
+                            <div>
+                                <p className="font-medium text-red-300">
+                                    Missing storage objects detected ({formatBytes(proof.missing_tracked_gap_bytes ?? 0)} tracked in CMS but absent from live storage)
+                                </p>
+                                <p className="text-muted-foreground">
+                                    Run storage reconcile in Operations to inspect affected items and quarantine missing media out of active Pods feeds.
+                                </p>
+                            </div>
+                        </div>
+                        <Button size="sm" variant="outline" onClick={() => onSectionChange('operations')}>
+                            Open reconcile
+                        </Button>
+                    </div>
+                )}
 
                 <LifecycleRail proof={proof} />
 
@@ -2785,11 +2813,20 @@ function ToolsCard({
     onReconcile,
     reconciling,
     reconcileResult,
+    onQuarantineMissing,
+    quarantining,
 }: {
     onReconcile: () => void;
     reconciling: boolean;
     reconcileResult?: ReconcileResponse;
+    onQuarantineMissing: (contentIds?: string[]) => void;
+    quarantining: boolean;
 }) {
+    const [confirmOpen, setConfirmOpen] = useState(false);
+    const missingItems = reconcileResult?.missing_items ?? [];
+    const quarantinableCount = reconcileResult?.quarantinable_item_count ?? 0;
+    const quarantinableIds = missingItems.filter((item) => item.quarantinable).map((item) => item.content_item_id);
+
     return (
         <Card>
             <CardHeader>
@@ -2801,7 +2838,7 @@ function ToolsCard({
                     <div>
                         <p className="font-medium">Reconcile S3 ↔ DB</p>
                         <p className="text-xs text-muted-foreground">
-                            Lists every object in the bucket and compares against CMS rows. Use this when you suspect drift.
+                            Lists every object in the bucket and compares against CMS rows and artifact manifests. Use this when you suspect drift.
                         </p>
                     </div>
                     <Button onClick={onReconcile} disabled={reconciling}>
@@ -2825,12 +2862,50 @@ function ToolsCard({
                         </p>
                         <p>
                             <strong>{reconcileResult.missing_count}</strong> missing objects (DB references missing in S3)
+                            {typeof reconcileResult.missing_item_count === 'number' && (
+                                <span className="text-muted-foreground">
+                                    {' '}· <strong>{reconcileResult.missing_item_count}</strong> affected items
+                                    {quarantinableCount > 0 ? ` (${quarantinableCount} quarantinable, ${formatBytes(reconcileResult.missing_tracked_bytes ?? 0)})` : ''}
+                                </span>
+                            )}
                         </p>
                         <p className="mt-1 text-xs text-muted-foreground">
                             Scanned {reconcileResult.scanned_object_count?.toLocaleString() ?? 'unknown'} objects and{' '}
                             {reconcileResult.scanned_cms_item_count?.toLocaleString() ?? 'unknown'} CMS rows.
                             {reconcileResult.truncated_reason ? ` Limit: ${reconcileResult.truncated_reason}.` : ''}
                         </p>
+                        {quarantinableCount > 0 && !reconcileResult.partial && (
+                            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded border border-amber-500/35 bg-amber-500/10 p-3">
+                                <p className="text-xs text-muted-foreground">
+                                    Quarantine marks missing-media items as <code>missing</code>, evicts them from active Pods feeds, and keeps metadata, transcripts, sources, and News intact.
+                                </p>
+                                <Button
+                                    size="sm"
+                                    variant="destructive"
+                                    disabled={quarantining}
+                                    onClick={() => setConfirmOpen(true)}
+                                >
+                                    {quarantining && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                                    Quarantine {quarantinableCount} missing items
+                                </Button>
+                            </div>
+                        )}
+                        {missingItems.length > 0 && (
+                            <details className="mt-2">
+                                <summary className="cursor-pointer text-xs text-muted-foreground">
+                                    Show missing items ({missingItems.length})
+                                </summary>
+                                <pre className="mt-1 max-h-48 overflow-auto bg-muted/30 p-2 text-xs">
+                                    {missingItems
+                                        .slice(0, 200)
+                                        .map((item) =>
+                                            `${item.content_item_id} [${item.type}/${item.status}] ${item.title || '(untitled)'} — ${item.missing_keys.join(', ')}${item.missing_thumbnail_only ? ' (thumbnail only)' : ''}`
+                                        )
+                                        .join('\n')}
+                                    {missingItems.length > 200 ? '\n…' : ''}
+                                </pre>
+                            </details>
+                        )}
                         {reconcileResult.orphan_count > 0 && (
                             <details className="mt-2">
                                 <summary className="cursor-pointer text-xs text-muted-foreground">
@@ -2844,6 +2919,35 @@ function ToolsCard({
                         )}
                     </div>
                 )}
+
+                <Dialog open={confirmOpen} onOpenChange={setConfirmOpen}>
+                    <DialogContent>
+                        <DialogHeader>
+                            <DialogTitle>Quarantine missing media items</DialogTitle>
+                            <DialogDescription>
+                                About to quarantine <strong>{quarantinableCount}</strong> items whose media objects are absent from live object storage ({formatBytes(reconcileResult?.missing_tracked_bytes ?? 0)} tracked). This sets <code>storage_state = missing</code>, zeroes tracked bytes, deactivates missing artifact manifests, and removes them from active Pods feed generations. Titles, metadata, transcripts, sources, and News content are preserved.
+                            </DialogDescription>
+                        </DialogHeader>
+                        <DialogFooter>
+                            <Button variant="outline" onClick={() => setConfirmOpen(false)}>
+                                Cancel
+                            </Button>
+                            <Button
+                                variant="destructive"
+                                disabled={quarantining}
+                                onClick={() => {
+                                    setConfirmOpen(false);
+                                    onQuarantineMissing(
+                                        quarantinableIds.length === quarantinableCount ? quarantinableIds : undefined
+                                    );
+                                }}
+                            >
+                                {quarantining && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                                Confirm quarantine
+                            </Button>
+                        </DialogFooter>
+                    </DialogContent>
+                </Dialog>
             </CardContent>
         </Card>
     );

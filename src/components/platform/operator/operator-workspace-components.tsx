@@ -68,6 +68,10 @@ import type {
   OperatorThread,
 } from '@/hooks/use-operator';
 import {
+  OperatorCostEstimateCard,
+  isEstimateStaleError,
+} from './operator-cost-estimate-card';
+import {
   actionLabel,
   lifecycleLabel,
   operatorCopy,
@@ -1151,6 +1155,22 @@ export function OperatorPlanPanel({
           </Detail>
         </div>
       </dl>
+      {plan.cost_estimate ? (
+        <OperatorCostEstimateCard
+          estimate={plan.cost_estimate}
+          locale={locale}
+          stale={isEstimateStaleError(approvalError)}
+          onRefreshPreview={
+            onRefresh
+              ? () => {
+                  setApprovalError('');
+                  setReviewedPlan(undefined);
+                  onRefresh();
+                }
+              : undefined
+          }
+        />
+      ) : null}
       <details className="border-t pt-3 text-xs text-muted-foreground">
         <summary className="cursor-pointer hover:text-foreground">
           {t.planTechnicalDetails}
@@ -1283,6 +1303,22 @@ export function OperatorPlanPanel({
                 : `${t.target}: ${plan.canonical_plan.target_ids.join(', ')}`}
             </DialogDescription>
           </DialogHeader>
+          {plan.cost_estimate ? (
+            <OperatorCostEstimateCard
+              estimate={plan.cost_estimate}
+              locale={locale}
+              stale={isEstimateStaleError(approvalError)}
+              onRefreshPreview={
+                onRefresh
+                  ? () => {
+                      setApprovalError('');
+                      setReviewedPlan(undefined);
+                      onRefresh();
+                    }
+                  : undefined
+              }
+            />
+          ) : null}
           {high ? (
             <div>
               <label
@@ -1307,7 +1343,12 @@ export function OperatorPlanPanel({
               {t.cancel}
             </Button>
             <Button
-              disabled={approving || phrase !== expected || previewStale}
+              disabled={
+                approving ||
+                phrase !== expected ||
+                previewStale ||
+                isEstimateStaleError(approvalError)
+              }
               onClick={async () => {
                 if (!confirmOpen || approvalInFlight.current || phrase !== expected) return;
                 if (Date.parse(plan.expires_at) <= Date.now()) {

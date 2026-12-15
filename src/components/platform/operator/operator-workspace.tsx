@@ -1156,6 +1156,9 @@ function OperatorChatWorkspace({
       setPlanStale(false);
       return true;
     } catch (cause) {
+      if ((cause as ApiError)?.status === 409) {
+        return (cause as ApiError)?.message || 'ESTIMATE_STALE';
+      }
       if ((cause as ApiError)?.status === 422) {
         setPlanStale(true);
         return false;
@@ -1334,6 +1337,8 @@ function OperatorChatWorkspace({
           reply={inspectedReply}
           evidence={evidence.data?.items ?? []}
           selectedIDs={citations}
+          selectedCollectors={evidence.data?.selected_collectors}
+          packetTokenEstimate={evidence.data?.packet_token_estimate}
           loading={evidence.isLoading}
           error={evidence.isError}
           onRetry={() => void evidence.refetch()}

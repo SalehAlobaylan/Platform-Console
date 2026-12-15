@@ -7,6 +7,7 @@ import {
     approveTranscript,
     unapproveTranscript,
     compareTranscripts,
+    overridePrescreen,
 } from '@/lib/api/cms/studio';
 import type {
     GenerateChaptersRequest,
@@ -105,5 +106,20 @@ export function useTranscriptCompare(id: string, enabled: boolean) {
         queryFn: () => compareTranscripts(id),
         enabled: !!id && enabled,
         staleTime: 30_000,
+    });
+}
+
+export function useOverridePrescreen(id: string) {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: () => overridePrescreen(id),
+        onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: studioKeys.detail(id) });
+            queryClient.invalidateQueries({ queryKey: mediaAtomizationKeys.all });
+            toast({ title: 'Pre-screen overridden', variant: 'success' });
+        },
+        onError: (error: Error) => {
+            toast({ title: 'Failed to override pre-screen', description: error.message, variant: 'destructive' });
+        },
     });
 }

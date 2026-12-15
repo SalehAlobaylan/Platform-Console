@@ -236,6 +236,10 @@ export interface MediaValueConfig {
   // Demotion decay.
   demotion_default_factor: number;
   demotion_half_life_days: number;
+  // Plan 03 cold-start upstream outlier prior (exploration-only, decays to 0).
+  outlier_prior_weight?: number;
+  outlier_prior_k?: number;
+  outlier_min_sample_size?: number;
   created_at?: string;
   updated_at?: string;
 }

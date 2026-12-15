@@ -34,12 +34,24 @@ const KNOBS: Array<{
     { key: 'legacy_exposure_view_floor', label: 'Legacy view floor', hint: 'Pre-telemetry view count that already counts as "had a chance"', min: 0, max: 10000, step: 5, suffix: 'views' },
     { key: 'demotion_default_factor', label: 'Demotion strength', hint: 'Score multiplier applied on rank-down (lower = harsher)', min: 0.05, max: 0.95, step: 0.05, format: (v) => `×${v.toFixed(2)}` },
     { key: 'demotion_half_life_days', label: 'Demotion half-life', hint: 'Days for a rank-down to decay halfway back to full exposure', min: 1, max: 90, step: 1, suffix: 'days' },
+    { key: 'outlier_prior_weight', label: 'Outlier cold-start prior weight', hint: 'Exploration-only lift for high-outlier upstream videos (0 = disabled; decays to 0 as Wahb impressions accumulate)', min: 0, max: 0.5, step: 0.05, format: (v) => v.toFixed(2) },
+    { key: 'outlier_prior_k', label: 'Outlier prior shrinkage (k)', hint: 'Log-saturation half-point for upstream outlier multipliers', min: 0.5, max: 5, step: 0.25, format: (v) => v.toFixed(2) },
+    { key: 'outlier_min_sample_size', label: 'Outlier min sample size', hint: 'Minimum same-format channel videos required before applying any outlier prior', min: 3, max: 30, step: 1, suffix: 'videos' },
 ];
 
 type FormState = Pick<
     MediaValueConfig,
-    ValueWeightKey | 'exploration_slice_every' | 'explore_impression_target' | 'legacy_exposure_view_floor' | 'demotion_default_factor' | 'demotion_half_life_days'
->;
+    | ValueWeightKey
+    | 'exploration_slice_every'
+    | 'explore_impression_target'
+    | 'legacy_exposure_view_floor'
+    | 'demotion_default_factor'
+    | 'demotion_half_life_days'
+> & {
+    outlier_prior_weight: number;
+    outlier_prior_k: number;
+    outlier_min_sample_size: number;
+};
 
 function toForm(c: MediaValueConfig): FormState {
     return {
@@ -52,6 +64,9 @@ function toForm(c: MediaValueConfig): FormState {
         legacy_exposure_view_floor: c.legacy_exposure_view_floor,
         demotion_default_factor: c.demotion_default_factor,
         demotion_half_life_days: c.demotion_half_life_days,
+        outlier_prior_weight: c.outlier_prior_weight ?? 0,
+        outlier_prior_k: c.outlier_prior_k ?? 1.5,
+        outlier_min_sample_size: c.outlier_min_sample_size ?? 5,
     };
 }
 

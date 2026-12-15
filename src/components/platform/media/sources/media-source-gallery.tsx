@@ -4,7 +4,7 @@ import { Radio } from 'lucide-react';
 
 import { Card } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
-import type { ContentSource } from '@/types/platform/source';
+import type { ContentSource, PullingEnvironmentResponse } from '@/types/platform/source';
 import type { NewsSource } from '@/types/platform/discovery';
 
 import { MediaSourceCard } from './media-source-card';
@@ -20,6 +20,8 @@ interface MediaSourceGalleryProps {
     onToggleSelect: (id: string) => void;
     onSelectSource?: (id: string) => void;
     onRequestDelete: (id: string) => void;
+    onTestPull?: (source: ContentSource) => void;
+    pullingEnv?: PullingEnvironmentResponse | null;
     returnTo: string;
 }
 
@@ -34,6 +36,8 @@ export function MediaSourceGallery({
     onToggleSelect,
     onSelectSource,
     onRequestDelete,
+    onTestPull,
+    pullingEnv,
     returnTo,
 }: MediaSourceGalleryProps) {
     if (isLoading && sources.length === 0) {
@@ -77,6 +81,8 @@ export function MediaSourceGallery({
                         onToggleSelect={onToggleSelect}
                         onSelectSource={onSelectSource}
                         onRequestDelete={onRequestDelete}
+                        onTestPull={onTestPull}
+                        pullingEnv={pullingEnv}
                         returnTo={returnTo}
                     />
                 );
