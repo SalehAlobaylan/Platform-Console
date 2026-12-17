@@ -39,6 +39,7 @@ import {
     useImportYouTubeLinks,
 } from '@/hooks/use-discovery';
 import type { DiscoveryProfile, SourceSuggestion, DiscoveryConfig, SuggestionRelationship } from '@/types/platform/discovery';
+import { NORMALIZATION_MODE_LABELS, type NormalizationMode } from '@/types/platform/source';
 import { ProfileDialog } from '@/components/platform/news/finding/profile-dialog';
 
 const ALL = '__all__';
@@ -75,12 +76,14 @@ function relationshipMeta(relationship?: SuggestionRelationship): {
 function MediaSuggestionCard({ suggestion, relationship, onApprove, onReject, onSelect, selected, busy }: {
     suggestion: SourceSuggestion;
     relationship?: SuggestionRelationship;
-    onApprove: () => void;
+    onApprove: (normalizationMode?: NormalizationMode) => void;
     onReject: () => void;
     onSelect?: () => void;
     selected?: boolean;
     busy: boolean;
 }) {
+    const isShortForm = suggestion.type === 'TIKTOK' || suggestion.type === 'INSTAGRAM';
+    const [normalizationMode, setNormalizationMode] = useState<NormalizationMode>('auto_route');
     const { label: platform, icon: Icon } = platformOf(suggestion.type);
     const ev = suggestion.evidence;
     const name = suggestion.health?.bio || suggestion.name;
@@ -216,13 +219,33 @@ function MediaSuggestionCard({ suggestion, relationship, onApprove, onReject, on
                     </ul>
                 )}
 
+                {isShortForm && (
+                    <label
+                        className="flex items-center justify-between gap-2 rounded-md border bg-muted/30 px-2.5 py-1.5 text-xs"
+                        onClick={(e) => e.stopPropagation()}
+                    >
+                        <span className="text-muted-foreground">Normalization</span>
+                        <select
+                            value={normalizationMode}
+                            onChange={(e) => setNormalizationMode(e.target.value as NormalizationMode)}
+                            className="h-7 rounded border border-input bg-background px-2 text-xs"
+                        >
+                            {(Object.keys(NORMALIZATION_MODE_LABELS) as NormalizationMode[]).map((mode) => (
+                                <option key={mode} value={mode}>
+                                    {NORMALIZATION_MODE_LABELS[mode]}
+                                </option>
+                            ))}
+                        </select>
+                    </label>
+                )}
+
                 <div className="mt-auto flex flex-wrap items-center gap-2 border-t pt-4" onClick={(e) => e.stopPropagation()}>
                     {relationship?.matched_source_id && approveBlocked ? (
                         <Button size="sm" className="min-w-32 flex-1" render={<Link href={`/platform/media/sources?tab=sources&source=${relationship.matched_source_id}`}>
                                 Open source
                             </Link>} />
                     ) : (
-                        <Button size="sm" className="min-w-32 flex-1" onClick={onApprove} disabled={busy || approveBlocked}>
+                        <Button size="sm" className="min-w-32 flex-1" onClick={() => onApprove(isShortForm ? normalizationMode : undefined)} disabled={busy || approveBlocked}>
                             <Check className="mr-1 h-4 w-4" /> {approveLabel}
                         </Button>
                     )}
@@ -808,7 +831,7 @@ export function MediaFindingPage({ embedded = false, relationships, intelligence
                                                 selected={selectedSuggestionId === s.id}
                                                 busy={busy}
                                                 onSelect={() => selectSuggestion(s.id)}
-                                                onApprove={() => approve.mutate(s.id)}
+                                                onApprove={(normalizationMode) => approve.mutate({ id: s.id, normalizationMode })}
                                                 onReject={() => reject.mutate({ id: s.id })}
                                             />
                                         ))}
@@ -833,7 +856,7 @@ export function MediaFindingPage({ embedded = false, relationships, intelligence
                                                 selected={selectedSuggestionId === s.id}
                                                 busy={busy}
                                                 onSelect={() => selectSuggestion(s.id)}
-                                                onApprove={() => approve.mutate(s.id)}
+                                                onApprove={(normalizationMode) => approve.mutate({ id: s.id, normalizationMode })}
                                                 onReject={() => reject.mutate({ id: s.id })}
                                             />
                                         ))}

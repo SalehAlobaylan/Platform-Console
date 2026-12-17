@@ -1,9 +1,10 @@
 'use client';
 
+import Link from '@/lib/console-link';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { Loader2 } from 'lucide-react';
+import { ExternalLink, Loader2, Sparkles } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -17,12 +18,16 @@ import {
     SelectValue,
 } from '@/components/ui/select';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import type { ContentSource, SourceType } from '@/types/platform/source';
-import { SOURCE_TYPE_LABELS } from '@/types/platform/source';
+import { usePullingEnvironment } from '@/hooks/use-pulling-environment';
+import { cn } from '@/lib/utils';
+import type { ContentSource, NormalizationMode, SourceType } from '@/types/platform/source';
+import { NORMALIZATION_MODE_LABELS, SOURCE_TYPE_LABELS } from '@/types/platform/source';
 
 const sourceSchema = z.object({
     name: z.string().min(1, 'Name is required'),
-    type: z.enum(['RSS', 'PODCAST', 'YOUTUBE', 'TWITTER', 'REDDIT', 'TELEGRAM', 'MANUAL'] as const),
+    type: z.enum(['RSS', 'PODCAST', 'YOUTUBE', 'TWITTER', 'REDDIT', 'TELEGRAM', 'TIKTOK', 'INSTAGRAM', 'MANUAL'] as const),
+    normalization_mode: z.enum(['auto_route', 'news_dispatches_only', 'news_and_digest_pods', 'long_pods_only', 'clip_radar_only'] as const).optional(),
+    is_verified_official: z.boolean().default(false),
     feed_url: z.string().url('Must be a valid URL').optional().or(z.literal('')),
     image_url: z.string().url('Must be a valid URL').optional().or(z.literal('')),
     fetch_interval_minutes: z.coerce.number().min(1, 'Minimum 1 minute'),
@@ -49,6 +54,8 @@ type SourceFormData = z.infer<typeof sourceSchema>;
 type SourceFormSubmitData = {
     name: SourceFormData['name'];
     type: SourceFormData['type'];
+    normalization_mode?: NormalizationMode;
+    is_verified_official?: boolean;
     feed_url?: string;
     image_url?: string;
     fetch_interval_minutes: SourceFormData['fetch_interval_minutes'];
@@ -64,6 +71,7 @@ interface SourceFormProps {
 }
 
 export function SourceForm({ source, onSubmit, isLoading }: SourceFormProps) {
+    const pullingEnv = usePullingEnvironment();
     const sourceApiConfig = source?.api_config as Record<string, unknown> | undefined;
     const sourceMediaTypes = Array.isArray(sourceApiConfig?.['media_types'])
         ? sourceApiConfig?.['media_types'].filter(
@@ -82,6 +90,8 @@ export function SourceForm({ source, onSubmit, isLoading }: SourceFormProps) {
         defaultValues: {
             name: source?.name || '',
             type: source?.type || 'RSS',
+            normalization_mode: source?.normalization_mode || 'auto_route',
+            is_verified_official: source?.is_verified_official ?? false,
             feed_url: source?.feed_url || '',
             image_url: source?.image_url || '',
             fetch_interval_minutes: source?.fetch_interval_minutes || 60,
@@ -126,6 +136,8 @@ export function SourceForm({ source, onSubmit, isLoading }: SourceFormProps) {
     });
 
     const selectedType = watch('type');
+    const selectedNormalizationMode = watch('normalization_mode') ?? 'auto_route';
+    const isVerifiedOfficial = watch('is_verified_official');
     const isActive = watch('is_active');
     const telegramMediaAudio = watch('telegram_media_audio');
     const telegramMediaVoice = watch('telegram_media_voice');
@@ -138,14 +150,18 @@ export function SourceForm({ source, onSubmit, isLoading }: SourceFormProps) {
     // Text limit fields only relevant when text posts are enabled
     const showTextLimits = telegramMediaText;
 
-    const showFeedUrl = ['RSS', 'PODCAST', 'YOUTUBE', 'TELEGRAM'].includes(selectedType);
+    const showFeedUrl = ['RSS', 'PODCAST', 'YOUTUBE', 'TELEGRAM', 'TIKTOK', 'INSTAGRAM'].includes(selectedType);
+    const showShortFormConfig = selectedType === 'TIKTOK' || selectedType === 'INSTAGRAM';
     const showTelegramConfig = selectedType === 'TELEGRAM';
     const showYoutubeConfig = selectedType === 'YOUTUBE';
 
     const submitForm = (data: SourceFormData) => {
+        const isShortForm = data.type === 'TIKTOK' || data.type === 'INSTAGRAM';
         const payload: SourceFormSubmitData = {
             name: data.name,
             type: data.type,
+            ...(isShortForm ? { normalization_mode: data.normalization_mode || 'auto_route' } : {}),
+            is_verified_official: data.is_verified_official,
             fetch_interval_minutes: data.fetch_interval_minutes,
             is_active: data.is_active,
             media_acquisition_mode: data.media_acquisition_mode,
@@ -234,10 +250,81 @@ export function SourceForm({ source, onSubmit, isLoading }: SourceFormProps) {
                         </div>
                     </div>
 
+                    {showShortFormConfig && (
+                        <Card className="border-dashed">
+                            <CardHeader className="pb-3">
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <CardTitle className="text-sm font-medium text-muted-foreground uppercase tracking-wide">
+                                        Short-Form Routing &amp; Monid
+                                    </CardTitle>
+                                    <Link
+                                        href="/platform/sources?tab=monid"
+                                        className={cn(
+                                            'inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium transition-opacity hover:opacity-80',
+                                            pullingEnv.data?.monid_configured === false
+                                                ? 'border-amber-500/40 bg-amber-500/10 text-amber-800 dark:text-amber-200'
+                                                : 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                                        )}
+                                    >
+                                        <Sparkles className="h-3 w-3" />
+                                        {pullingEnv.data === undefined
+                                            ? 'Monid Mesh'
+                                            : pullingEnv.data.monid_configured
+                                              ? 'Monid Connected · Configure'
+                                              : 'Monid Key Missing · Configure'}
+                                        <ExternalLink className="h-2.5 w-2.5" />
+                                    </Link>
+                                </div>
+                            </CardHeader>
+                            <CardContent className="space-y-2">
+                                <Label htmlFor="normalization_mode">Normalization Mode</Label>
+                                <Select
+                                    value={selectedNormalizationMode}
+                                    onValueChange={(value) => setValue('normalization_mode', value as NormalizationMode)}
+                                    disabled={isLoading}
+                                >
+                                    <SelectTrigger id="normalization_mode">
+                                        <SelectValue placeholder="Select normalization mode" />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        {Object.entries(NORMALIZATION_MODE_LABELS).map(([value, label]) => (
+                                            <SelectItem key={value} value={value}>
+                                                {label}
+                                            </SelectItem>
+                                        ))}
+                                    </SelectContent>
+                                </Select>
+                                <p className="text-xs text-muted-foreground">
+                                    Controls whether short-form clips are auto-routed across News Dispatches, Long Pods, and Clip Radar, or pinned to a single destination.
+                                </p>
+                                {errors.normalization_mode && (
+                                    <p className="text-sm text-destructive">{errors.normalization_mode.message}</p>
+                                )}
+                                <label className="mt-3 flex items-start gap-2.5 rounded-md border p-3 text-sm">
+                                    <Checkbox
+                                        checked={isVerifiedOfficial}
+                                        onCheckedChange={(checked) => setValue('is_verified_official', Boolean(checked))}
+                                        disabled={isLoading}
+                                    />
+                                    <span className="space-y-0.5">
+                                        <span className="block font-medium">Verified official account</span>
+                                        <span className="block text-xs text-muted-foreground">
+                                            Grants fast-lane editorial lead priority for official ministry, agency, or spokesperson dispatches.
+                                        </span>
+                                    </span>
+                                </label>
+                            </CardContent>
+                        </Card>
+                    )}
+
                     {showFeedUrl && (
                         <div className="space-y-2">
                             <Label htmlFor="feed_url">
-                                {selectedType === 'TELEGRAM' ? 'Channel URL' : 'Feed URL'}
+                                {selectedType === 'TELEGRAM'
+                                    ? 'Channel URL'
+                                    : showShortFormConfig
+                                      ? 'Profile URL'
+                                      : 'Feed URL'}
                             </Label>
                             <Input
                                 id="feed_url"
@@ -245,7 +332,9 @@ export function SourceForm({ source, onSubmit, isLoading }: SourceFormProps) {
                                 placeholder={
                                     selectedType === 'TELEGRAM'
                                         ? 'https://t.me/channel_name'
-                                        : 'https://example.com/feed.xml'
+                                        : showShortFormConfig
+                                          ? 'Creator profile URL'
+                                          : 'https://example.com/feed.xml'
                                 }
                                 {...register('feed_url')}
                                 disabled={isLoading}

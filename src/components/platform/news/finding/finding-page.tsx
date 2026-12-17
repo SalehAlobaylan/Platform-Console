@@ -23,7 +23,7 @@ import { useRunSource, useDeleteSource } from '@/hooks/use-sources';
 import { usePreviewSource } from '@/hooks/use-source-preview';
 import { SourceRowActions } from '@/components/platform/sources/list/source-row-actions';
 import { PreviewTable } from '@/components/platform/sources/wizard/preview-table';
-import type { ContentSource } from '@/types/platform/source';
+import { NORMALIZATION_MODE_LABELS, type ContentSource, type NormalizationMode } from '@/types/platform/source';
 import {
     useProfiles,
     useNewsSources,
@@ -342,7 +342,7 @@ export function FindingPage() {
                                         <SuggestionCard
                                             key={s.id}
                                             suggestion={s}
-                                            onApprove={() => approve.mutate(s.id)}
+                                            onApprove={(normalizationMode) => approve.mutate({ id: s.id, normalizationMode })}
                                             onReject={() => reject.mutate({ id: s.id })}
                                             onPreview={() => setPreviewTarget(s)}
                                             busy={approve.isPending || reject.isPending}
@@ -495,8 +495,10 @@ function EvidenceLine({ suggestion }: { suggestion: SourceSuggestion }) {
 }
 
 function SuggestionCard({ suggestion, onApprove, onReject, onPreview, busy }: {
-    suggestion: SourceSuggestion; onApprove: () => void; onReject: () => void; onPreview: () => void; busy: boolean;
+    suggestion: SourceSuggestion; onApprove: (normalizationMode?: NormalizationMode) => void; onReject: () => void; onPreview: () => void; busy: boolean;
 }) {
+    const isShortForm = suggestion.type === 'TIKTOK' || suggestion.type === 'INSTAGRAM';
+    const [normalizationMode, setNormalizationMode] = useState<NormalizationMode>('auto_route');
     const sample = suggestion.sample_items ?? [];
     const rel = relevanceMeta(suggestion.relevance_score);
     return (
@@ -533,8 +535,25 @@ function SuggestionCard({ suggestion, onApprove, onReject, onPreview, busy }: {
                     </ul>
                 )}
 
+                {isShortForm && (
+                    <label className="flex items-center justify-between gap-2 rounded-md border bg-muted/30 px-2.5 py-1.5 text-xs">
+                        <span className="text-muted-foreground">Normalization</span>
+                        <select
+                            value={normalizationMode}
+                            onChange={(e) => setNormalizationMode(e.target.value as NormalizationMode)}
+                            className="h-7 rounded border border-input bg-background px-2 text-xs"
+                        >
+                            {(Object.keys(NORMALIZATION_MODE_LABELS) as NormalizationMode[]).map((mode) => (
+                                <option key={mode} value={mode}>
+                                    {NORMALIZATION_MODE_LABELS[mode]}
+                                </option>
+                            ))}
+                        </select>
+                    </label>
+                )}
+
                 <div className="mt-auto flex items-center gap-2 pt-1">
-                    <Button size="sm" className="flex-1" onClick={onApprove} disabled={busy}>
+                    <Button size="sm" className="flex-1" onClick={() => onApprove(isShortForm ? normalizationMode : undefined)} disabled={busy}>
                         <Check className="mr-1 h-4 w-4" /> Approve
                     </Button>
                     <Button size="sm" variant="outline" onClick={onPreview}>

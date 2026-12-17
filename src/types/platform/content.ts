@@ -6,6 +6,8 @@ export type ContentStatus = 'PENDING' | 'PROCESSING' | 'READY' | 'FAILED' | 'ARC
 export interface ContentItem {
     id: string;
     type: ContentType;
+    format?: string;
+    source?: string;
     status: ContentStatus;
     title: string;
     body_text?: string;
@@ -17,6 +19,16 @@ export interface ContentItem {
     thumbnail_url?: string;
     original_url?: string;
     duration_sec?: number;
+    source_provenance?: Record<string, unknown>;
+    companion_audio_url?: string;
+    companion_audio_duration_sec?: number;
+    is_verified_official_source?: boolean;
+    slide_gallery?: Array<{
+        index: number;
+        image_url: string;
+        alt_text: string;
+        ocr_confidence: number;
+    }>;
     file_size_bytes?: number;
     storage_tier?: string;
     media_suitability?: string;

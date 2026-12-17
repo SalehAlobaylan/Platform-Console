@@ -8,6 +8,8 @@ import {
     Twitter,
     MessageCircle,
     PencilLine,
+    Film,
+    Camera,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 
@@ -18,8 +20,10 @@ import { SourceTypeCard } from './source-type-card';
 interface StepTypeSelectProps {
     selected: SourceType | null;
     onSelect: (type: SourceType) => void;
-    /** When set, only these types are offered (e.g. media-only add flow). */
+    /** When set, only these types are offered (e.g. News-only, Media-only, or Short-Form add flow). */
     allowedTypes?: SourceType[];
+    /** Optional heading override when allowedTypes is set. */
+    sectionTitle?: string;
 }
 
 interface TypeMeta {
@@ -66,6 +70,18 @@ const TYPE_META: Record<SourceType, TypeMeta> = {
         feedHint: 'News',
         priority: 2,
     },
+    TIKTOK: {
+        icon: Film,
+        description: 'TikTok creator profile — spoken videos and carousels auto-routed to News & Pods.',
+        feedHint: 'Both',
+        priority: 2,
+    },
+    INSTAGRAM: {
+        icon: Camera,
+        description: 'Instagram creator profile — Reels and photo carousels auto-routed to News & Pods.',
+        feedHint: 'Both',
+        priority: 2,
+    },
     MANUAL: {
         icon: PencilLine,
         description: 'No automatic ingestion — content added by hand from the console.',
@@ -80,17 +96,19 @@ const TYPE_ORDER: SourceType[] = [
     'PODCAST',
     'TWITTER',
     'REDDIT',
+    'TIKTOK',
+    'INSTAGRAM',
     'MANUAL',
 ];
 
-export function StepTypeSelect({ selected, onSelect, allowedTypes }: StepTypeSelectProps) {
-    // Media-only (or otherwise scoped) flow: one focused group, no priority split.
+export function StepTypeSelect({ selected, onSelect, allowedTypes, sectionTitle }: StepTypeSelectProps) {
+    // Scoped flow (News, Media, or Short-Form): one focused group, no priority split.
     if (allowedTypes && allowedTypes.length > 0) {
         const types = TYPE_ORDER.filter((t) => allowedTypes.includes(t));
         return (
             <div>
                 <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">
-                    Media source type
+                    {sectionTitle || 'Source type'}
                 </h2>
                 <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                     {types.map((t) => {

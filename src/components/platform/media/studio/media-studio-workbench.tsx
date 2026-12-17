@@ -553,6 +553,7 @@ export function MediaStudioWorkbench({ id, selectedChapterId, compact = false }:
                         onMoveBoundary={handleMoveBoundary}
                         heatmap={content.heatmap}
                         sponsorSegments={content.sponsor_segments}
+                        clipAnchors={content.clip_anchors}
                     />
 
                     {/* Source legend — what each chapter color/source means */}

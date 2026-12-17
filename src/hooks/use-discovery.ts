@@ -240,7 +240,10 @@ function useInvalidateHub() {
 export function useApproveSuggestion() {
     const invalidate = useInvalidateHub();
     return useMutation({
-        mutationFn: (id: string) => approveSuggestion(id),
+        mutationFn: (arg: string | { id: string; normalizationMode?: string }) =>
+            typeof arg === 'string'
+                ? approveSuggestion(arg)
+                : approveSuggestion(arg.id, arg.normalizationMode),
         onSuccess: () => {
             invalidate();
             toast({ title: 'Source approved', description: 'It is now active and will start ingesting.', variant: 'success' });

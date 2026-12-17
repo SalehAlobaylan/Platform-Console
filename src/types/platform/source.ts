@@ -1,6 +1,8 @@
 // Content Source types for Platform Module
 
-export type SourceType = 'RSS' | 'PODCAST' | 'YOUTUBE' | 'TWITTER' | 'REDDIT' | 'TELEGRAM' | 'MANUAL';
+export type SourceType = 'RSS' | 'PODCAST' | 'YOUTUBE' | 'TWITTER' | 'REDDIT' | 'TELEGRAM' | 'TIKTOK' | 'INSTAGRAM' | 'MANUAL';
+
+export type NormalizationMode = 'auto_route' | 'news_dispatches_only' | 'news_and_digest_pods' | 'long_pods_only' | 'clip_radar_only';
 
 export type SourceCategory = 'news' | 'media';
 export type MediaAcquisitionMode = 'automatic' | 'manual';
@@ -13,6 +15,8 @@ export interface ContentSource {
     feed_url?: string;
     image_url?: string;
     api_config?: Record<string, unknown>;
+    normalization_mode?: NormalizationMode;
+    is_verified_official?: boolean;
     media_acquisition_mode?: MediaAcquisitionMode;
     resolved_media_acquisition_mode?: MediaAcquisitionMode;
     is_active: boolean;
@@ -57,6 +61,8 @@ export interface CreateSourceRequest {
     feed_url?: string;
     image_url?: string;
     api_config?: Record<string, unknown>;
+    normalization_mode?: NormalizationMode;
+    is_verified_official?: boolean;
     media_acquisition_mode?: MediaAcquisitionMode | 'inherit';
     is_active?: boolean;
     fetch_interval_minutes?: number;
@@ -69,6 +75,8 @@ export interface UpdateSourceRequest {
     feed_url?: string;
     image_url?: string;
     api_config?: Record<string, unknown>;
+    normalization_mode?: NormalizationMode;
+    is_verified_official?: boolean;
     media_acquisition_mode?: MediaAcquisitionMode | 'inherit';
     is_active?: boolean;
     fetch_interval_minutes?: number;
@@ -140,7 +148,17 @@ export const SOURCE_TYPE_LABELS: Record<SourceType, string> = {
     TWITTER: 'Twitter/X',
     REDDIT: 'Reddit',
     TELEGRAM: 'Telegram',
+    TIKTOK: 'TikTok',
+    INSTAGRAM: 'Instagram',
     MANUAL: 'Manual',
+};
+
+export const NORMALIZATION_MODE_LABELS: Record<NormalizationMode, string> = {
+    auto_route: 'Auto Route (News + Pods + Radar)',
+    news_dispatches_only: 'News Dispatches Only',
+    news_and_digest_pods: 'News + Digest Pods (Dual Lane)',
+    long_pods_only: 'Long Spoken Pods Only (>= 270s)',
+    clip_radar_only: 'Podcast Clip Radar Only',
 };
 
 // Preview / discover (admin tooling)

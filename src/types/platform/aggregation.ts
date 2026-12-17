@@ -31,6 +31,8 @@ export type AggregationTriggerSourceType =
     | 'PODCAST_DISCOVERY'
     | 'TWITTER'
     | 'REDDIT'
+    | 'TIKTOK'
+    | 'INSTAGRAM'
     | 'UPLOAD'
     | 'MANUAL';
 

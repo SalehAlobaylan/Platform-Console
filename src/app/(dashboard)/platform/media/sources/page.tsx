@@ -9,6 +9,7 @@ import {
     Check,
     ExternalLink,
     FileSearch,
+    Film,
     Gauge,
     Loader2,
     PanelRightOpen,
@@ -17,6 +18,7 @@ import {
     RefreshCw,
     Settings2,
     SlidersHorizontal,
+    Sparkles,
     Upload,
     Video,
 } from 'lucide-react';
@@ -140,6 +142,14 @@ export default function MediaSourcesPage() {
                     </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
+                    <Button variant="ghost" size="sm" render={<Link href="/platform/sources?tab=short-form">
+                            <Film className="mr-1.5 h-3.5 w-3.5" />
+                            Short-Form
+                        </Link>} />
+                    <Button variant="ghost" size="sm" render={<Link href="/platform/sources?tab=monid">
+                            <Sparkles className="mr-1.5 h-3.5 w-3.5" />
+                            Monid &amp; Pulling
+                        </Link>} />
                     <Button variant="outline" render={<Link href="/platform/media/sources/new">
                             <Plus className="mr-1.5 h-4 w-4" />
                             Add source

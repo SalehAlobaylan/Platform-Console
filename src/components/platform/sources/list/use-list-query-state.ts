@@ -52,6 +52,8 @@ const VALID_TYPES: ReadonlyArray<TypeFilter> = [
     'TWITTER',
     'REDDIT',
     'TELEGRAM',
+    'TIKTOK',
+    'INSTAGRAM',
     'MANUAL',
 ];
 

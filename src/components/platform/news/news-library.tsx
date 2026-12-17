@@ -21,17 +21,21 @@ import {
   FileText,
   Filter,
   FolderInput,
+  Instagram,
   LayoutGrid,
   List as ListIcon,
   MessageSquare,
   MessagesSquare,
   MoreHorizontal,
+  Music2,
   Newspaper,
   PanelRight,
+  Radio,
   RotateCcw,
   Rss,
   Search,
   Send,
+  ShieldCheck,
   Sparkles,
   Trash2,
   Undo2,
@@ -1176,6 +1180,7 @@ function NewsGridCard({
       {/* Editorial Body */}
       <div className="flex flex-1 flex-col p-4">
         <div className="mb-1.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-muted-foreground">
+          <DispatchPlatformBadge item={item} />
           {item.source_name && (
             <span className="font-semibold text-foreground/85">
               {item.source_name}
@@ -1436,6 +1441,7 @@ function NewsRow({
           </p>
         )}
         <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-muted-foreground">
+          <DispatchPlatformBadge item={item} />
           {item.source_name && (
             <span className="font-medium text-foreground/85">
               {item.source_name}
@@ -1565,6 +1571,41 @@ function NewsRow({
         </DropdownMenu>
       </div>
     </div>
+  );
+}
+
+function DispatchPlatformBadge({ item }: { item: ContentItem }) {
+  if (item.format !== 'DISPATCH' && item.format !== 'CAROUSEL') return null;
+  const platform = String(
+    item.source_provenance?.platform ?? item.source ?? ''
+  ).toUpperCase();
+  const isTikTok = platform === 'TIKTOK';
+  const isInstagram = platform === 'INSTAGRAM';
+  const isCarousel = item.format === 'CAROUSEL';
+  const slideCount = item.slide_gallery?.length ?? 0;
+
+  return (
+    <span className="inline-flex items-center gap-1 rounded border border-sky-500/35 bg-sky-500/10 px-1.5 py-px text-[10px] font-semibold text-sky-600 dark:text-sky-400">
+      {isTikTok ? (
+        <Music2 className="h-3 w-3" />
+      ) : isInstagram ? (
+        <Instagram className="h-3 w-3" />
+      ) : (
+        <Radio className="h-3 w-3" />
+      )}
+      <span>
+        {isCarousel
+          ? `Carousel${slideCount > 0 ? ` (${slideCount})` : ''}`
+          : 'Dispatch'}
+        {isTikTok ? ' · TikTok' : isInstagram ? ' · Instagram' : ''}
+      </span>
+      {item.is_verified_official_source && (
+        <ShieldCheck
+          className="h-3 w-3 text-emerald-600 dark:text-emerald-400"
+          aria-label="Verified official account"
+        />
+      )}
+    </span>
   );
 }
 

@@ -95,9 +95,12 @@ export function PullOriginBadge({
 
     if (!originCode && !route) {
         const upper = sourceType.toUpperCase();
-        if (upper === 'REDDIT') {
+        if (upper === 'REDDIT' || upper === 'INSTAGRAM') {
             code = 'monid_t1_free';
             label = 'Monid T1 Free';
+        } else if (upper === 'TIKTOK') {
+            code = 'monid_t2_paid';
+            label = 'Monid T2 Paid';
         } else if (upper === 'RSS' || upper === 'PODCAST' || upper === 'YOUTUBE' || upper === 'TELEGRAM') {
             code = 'native';
             label = 'Native';

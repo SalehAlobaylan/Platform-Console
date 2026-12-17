@@ -26,6 +26,8 @@ interface PullingEnvironmentBarProps {
     category?: 'news' | 'media' | 'all';
     /** Optional pre-fetched environment data (avoids duplicate fetch if parent already loaded it). */
     data?: PullingEnvironmentResponse;
+    /** Hide the Configure link when already inside the Pulling & Monid control tab. */
+    hideConfigureLink?: boolean;
     className?: string;
 }
 
@@ -38,6 +40,7 @@ function matchesCategory(route: PullingRouteInfo, category: 'news' | 'media' | '
 export function PullingEnvironmentBar({
     category = 'all',
     data: externalData,
+    hideConfigureLink = false,
     className,
 }: PullingEnvironmentBarProps) {
     const query = usePullingEnvironment();
@@ -93,13 +96,15 @@ export function PullingEnvironmentBar({
                         <Sparkles className="h-3 w-3" />
                         Monid Mesh: {env.monid_configured ? 'Connected' : 'Key missing'}
                     </span>
-                    <Link
-                        href="/platform/economics?tab=External+data"
-                        className="inline-flex items-center gap-1 text-[11px] text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
-                    >
-                        Configure routes
-                        <ExternalLink className="h-3 w-3" />
-                    </Link>
+                    {!hideConfigureLink && (
+                        <Link
+                            href="/platform/sources?tab=monid"
+                            className="inline-flex items-center gap-1 text-[11px] text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
+                        >
+                            Configure Monid &amp; routes
+                            <ExternalLink className="h-3 w-3" />
+                        </Link>
+                    )}
                 </div>
 
                 {/* Right: Rolling Pull Budget gauge + Reconcile */}

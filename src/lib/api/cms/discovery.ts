@@ -50,16 +50,22 @@ export async function listSuggestions(params: {
     return cmsClient.get<SuggestionsResponse>('/admin/discovery/suggestions', params);
 }
 
-export async function approveSuggestion(id: string): Promise<unknown> {
-    return cmsClient.post<unknown>(`/admin/discovery/suggestions/${id}/approve`);
+export async function approveSuggestion(id: string, normalizationMode?: string): Promise<unknown> {
+    return cmsClient.post<unknown>(
+        `/admin/discovery/suggestions/${id}/approve`,
+        normalizationMode ? { normalization_mode: normalizationMode } : undefined,
+    );
 }
 
 export async function rejectSuggestion(id: string, reason?: string): Promise<unknown> {
     return cmsClient.post<unknown>(`/admin/discovery/suggestions/${id}/reject`, reason ? { reason } : {});
 }
 
-export async function bulkApproveSuggestions(ids: string[]): Promise<unknown> {
-    return cmsClient.post<unknown>('/admin/discovery/suggestions/bulk-approve', { ids });
+export async function bulkApproveSuggestions(ids: string[], normalizationMode?: string): Promise<unknown> {
+    return cmsClient.post<unknown>('/admin/discovery/suggestions/bulk-approve', {
+        ids,
+        ...(normalizationMode ? { normalization_mode: normalizationMode } : {}),
+    });
 }
 
 export async function bulkRejectSuggestions(ids: string[]): Promise<unknown> {

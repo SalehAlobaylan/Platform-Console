@@ -27,8 +27,10 @@ interface SourceWizardProps {
     isSubmitting?: boolean;
     /** Pass an existing source to enter edit mode. */
     source?: ContentSource;
-    /** Restrict the type picker (e.g. media-only add flow). */
+    /** Restrict the type picker (e.g. News-only, Media-only, or Short-Form flow). */
     allowedTypes?: SourceType[];
+    /** Optional heading above the scoped type picker. */
+    typeSectionTitle?: string;
     /** Apply media-friendly defaults (e.g. Telegram audio/voice/video). */
     mediaDefaults?: boolean;
 }
@@ -45,6 +47,7 @@ export function SourceWizard({
     isSubmitting,
     source,
     allowedTypes,
+    typeSectionTitle,
     mediaDefaults,
 }: SourceWizardProps) {
     const isEdit = Boolean(source);
@@ -111,6 +114,7 @@ export function SourceWizard({
                     <StepTypeSelect
                         selected={state.type}
                         allowedTypes={allowedTypes}
+                        sectionTitle={typeSectionTitle}
                         onSelect={(type) => {
                             dispatch({ kind: 'set_type', type });
                             // Media flow: default Telegram to the Pods media kinds.

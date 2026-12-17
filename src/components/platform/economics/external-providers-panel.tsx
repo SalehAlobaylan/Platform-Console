@@ -15,6 +15,16 @@ import {
   type ExternalProviderPolicy,
 } from '@/lib/api/cms/external-providers';
 
+import { pullingEnvKeys } from '@/hooks/use-pulling-environment';
+
+const UNIMPLEMENTED_CAPABILITIES = new Set([
+  'youtube.video',
+  'x.search',
+  'reddit.post_comments',
+  'reddit.search',
+  'web.extract',
+]);
+
 export function ExternalProvidersPanel() {
   const queryClient = useQueryClient();
   const [hours, setHours] = useState<number>(24);
@@ -56,6 +66,7 @@ export function ExternalProvidersPanel() {
         return next;
       });
       void queryClient.invalidateQueries({ queryKey: ['external-provider-policies'] });
+      void queryClient.invalidateQueries({ queryKey: pullingEnvKeys.all });
     },
     onError: (err: unknown, submitted) => {
       const status = (err as { response?: { status?: number } })?.response?.status;
@@ -167,36 +178,42 @@ export function ExternalProvidersPanel() {
                   {(policiesQuery.data?.policies ?? []).map((p) => {
                     const eff = getEffective(p);
                     const dirty = Boolean(drafts[p.capability]);
-                    const schemaReady = Boolean(policiesQuery.data?.schema_ready);
+                    const isUnimplemented = UNIMPLEMENTED_CAPABILITIES.has(p.capability);
+                    const rowDisabled = !Boolean(policiesQuery.data?.schema_ready) || isUnimplemented;
                     return (
-                      <tr key={p.capability} className="align-middle">
+                      <tr key={p.capability} className={isUnimplemented ? 'align-middle opacity-55' : 'align-middle'}>
                         <td className="py-2.5 pr-3 font-mono text-xs" dir="ltr">
-                          {p.capability}
+                          <span>{p.capability}</span>
+                          {isUnimplemented && (
+                            <span className="ml-2 rounded border border-border bg-muted px-1.5 py-0.5 font-sans text-[10px] text-muted-foreground">
+                              No adapter yet
+                            </span>
+                          )}
                         </td>
                         <td className="py-2.5 px-2">
                           <Switch
-                            disabled={!schemaReady}
+                            disabled={rowDisabled}
                             checked={eff.tier0_enabled}
                             onCheckedChange={(v) => patchDraft(p, { tier0_enabled: v })}
                           />
                         </td>
                         <td className="py-2.5 px-2">
                           <Switch
-                            disabled={!schemaReady}
+                            disabled={rowDisabled}
                             checked={eff.tier1_free_enabled}
                             onCheckedChange={(v) => patchDraft(p, { tier1_free_enabled: v })}
                           />
                         </td>
                         <td className="py-2.5 px-2">
                           <Switch
-                            disabled={!schemaReady}
+                            disabled={rowDisabled}
                             checked={eff.tier2_paid_enabled}
                             onCheckedChange={(v) => patchDraft(p, { tier2_paid_enabled: v })}
                           />
                         </td>
                         <td className="py-2.5 px-2">
                           <Switch
-                            disabled={!schemaReady}
+                            disabled={rowDisabled}
                             checked={eff.tier3_official_enabled}
                             onCheckedChange={(v) => patchDraft(p, { tier3_official_enabled: v })}
                           />
@@ -204,7 +221,7 @@ export function ExternalProvidersPanel() {
                         <td className="py-2.5 px-2">
                           <Input
                             dir="ltr"
-                            disabled={!schemaReady}
+                            disabled={rowDisabled}
                             className="h-7 w-28 font-mono text-xs"
                             value={eff.max_cost_per_call_usd}
                             onChange={(e) => patchDraft(p, { max_cost_per_call_usd: e.target.value })}
@@ -214,7 +231,7 @@ export function ExternalProvidersPanel() {
                           <Input
                             dir="ltr"
                             type="number"
-                            disabled={!schemaReady}
+                            disabled={rowDisabled}
                             className="h-7 w-20 font-mono text-xs"
                             value={eff.daily_free_soft_cap}
                             onChange={(e) =>

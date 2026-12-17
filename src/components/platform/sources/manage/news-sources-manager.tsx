@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from '@/lib/console-link';
-import { AlertCircle, ArrowDown, ArrowUp, ArrowUpDown, ChevronRight, Loader2, MoreHorizontal, Plus, Search, SlidersHorizontal, X } from 'lucide-react';
+import { AlertCircle, ArrowDown, ArrowUp, ArrowUpDown, ChevronRight, Film, Loader2, MoreHorizontal, Plus, Search, SlidersHorizontal, Sparkles, X } from 'lucide-react';
 import { formatDistanceToNow } from 'date-fns';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -87,12 +87,20 @@ export function NewsSourcesManager({ onBusyChange, returnTo, standalone = false 
     const noSources = !news.isLoading && !news.isError && sources.length === 0;
 
     return <div className="space-y-5">
-        <div className="flex items-center justify-between gap-4">
+        <div className="flex flex-wrap items-center justify-between gap-4">
             <div>
                 {standalone && <h1 className="font-editorial text-2xl font-semibold tracking-tight sm:text-3xl">News sources</h1>}
                 <p className={cn('text-sm text-muted-foreground', standalone && 'mt-2')}>{news.isLoading && !sources.length ? 'Loading sources…' : `${sources.length} sources`}{data?.environment && <><span className="mx-2 text-muted-foreground/40">/</span><span className="capitalize">{data.environment}</span></>}</p>
             </div>
-            {busy || !canManage ? <Button variant="outline" size="sm" disabled><Plus className="mr-2 h-3.5 w-3.5" />Add source</Button> : <Button variant="outline" size="sm" render={<Link href={addHref}><Plus className="mr-2 h-3.5 w-3.5" />Add source</Link>} />}
+            <div className="flex flex-wrap items-center gap-2">
+                {standalone && (
+                    <>
+                        <Button variant="ghost" size="sm" render={<Link href="/platform/sources?tab=short-form"><Film className="mr-1.5 h-3.5 w-3.5" />Short-Form</Link>} />
+                        <Button variant="ghost" size="sm" render={<Link href="/platform/sources?tab=monid"><Sparkles className="mr-1.5 h-3.5 w-3.5" />Monid &amp; Pulling</Link>} />
+                    </>
+                )}
+                {busy || !canManage ? <Button variant="outline" size="sm" disabled><Plus className="mr-2 h-3.5 w-3.5" />Add source</Button> : <Button variant="outline" size="sm" render={<Link href={addHref}><Plus className="mr-2 h-3.5 w-3.5" />Add source</Link>} />}
+            </div>
         </div>
         {standalone && <NewsSectionNav />}
         <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_3rem]">

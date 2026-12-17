@@ -50,6 +50,8 @@ const SOURCE_TYPE_OPTIONS: AggregationTriggerSourceType[] = [
     'PODCAST_DISCOVERY',
     'TWITTER',
     'REDDIT',
+    'TIKTOK',
+    'INSTAGRAM',
     'UPLOAD',
     'MANUAL',
 ];

@@ -22,3 +22,11 @@ export function isMediaTelegram(s: ContentSource): boolean {
 export function isMediaSource(s: ContentSource): boolean {
     return s.category === 'media' || isMediaTelegram(s);
 }
+
+/**
+ * Short-form creator sources (TikTok & Instagram) route dynamically per post
+ * across News Dispatches, Carousels, Long Spoken Pods, Clip Radar, and Series.
+ */
+export function isShortFormSource(s: Pick<ContentSource, 'type'>): boolean {
+    return s.type === 'TIKTOK' || s.type === 'INSTAGRAM';
+}

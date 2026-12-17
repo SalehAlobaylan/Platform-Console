@@ -87,7 +87,6 @@ export const navigation: NavigationSection[] = [
       { name: 'Sources', href: '/platform/sources', icon: Rss },
       { name: 'Content', href: '/platform/content', icon: FileText },
       { name: 'News', href: '/platform/news', icon: Newspaper },
-      { name: 'Feeds Finding', href: '/platform/news/finding', icon: Radar },
       { name: 'Media Library', href: '/platform/media', icon: Video },
       { name: 'Media Sources', href: '/platform/media/sources', icon: Radio },
       {

@@ -25,6 +25,20 @@ export interface StudioCommentAnchor {
     excerpt_clean: string;
 }
 
+export interface StudioClipAnchor {
+    id: string;
+    clip_platform: 'TIKTOK' | 'INSTAGRAM' | string;
+    clip_external_id: string;
+    clip_url: string;
+    clip_creator_handle?: string | null;
+    clip_views: number;
+    clip_likes: number;
+    matched_start_ms: number;
+    matched_end_ms: number;
+    match_confidence: number;
+    created_at?: string;
+}
+
 export interface StudioUpstreamSignal {
     comparable_format: string;
     sample_size: number;
@@ -90,6 +104,8 @@ export interface StudioContent {
     sponsor_segments?: SponsorSegment[];
     // Plan 03 upstream outlier telemetry & pre-screen status.
     upstream_signal?: StudioUpstreamSignal | null;
+    // Plan 05 viral short-form clip anchors aligned to this episode.
+    clip_anchors?: StudioClipAnchor[];
 }
 
 export interface StudioTranscript {

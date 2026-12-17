@@ -1,7 +1,12 @@
 'use client';
 
 import { useRef, useState } from 'react';
-import type { StudioChapter, HeatmapPoint, SponsorSegment } from '@/types/platform/studio';
+import type {
+    StudioChapter,
+    StudioClipAnchor,
+    HeatmapPoint,
+    SponsorSegment,
+} from '@/types/platform/studio';
 import { formatMs } from '@/lib/studio/chapters';
 import { heatmapMax } from '@/lib/studio/heatmap';
 import { cn } from '@/lib/utils';
@@ -14,6 +19,24 @@ interface TimelineProps {
     onMoveBoundary: (index: number, newStartMs: number) => void;
     heatmap?: HeatmapPoint[];
     sponsorSegments?: SponsorSegment[];
+    clipAnchors?: StudioClipAnchor[];
+}
+
+function formatClipViews(views: number): string {
+    if (!Number.isFinite(views) || views <= 0) return '0 views';
+    if (views >= 1_000_000) return `${(views / 1_000_000).toFixed(1).replace(/\.0$/, '')}M views`;
+    if (views >= 1_000) return `${(views / 1_000).toFixed(1).replace(/\.0$/, '')}K views`;
+    return `${Math.round(views)} views`;
+}
+
+function isSafeClipUrl(rawUrl: string | undefined): boolean {
+    if (!rawUrl) return false;
+    try {
+        const parsed = new URL(rawUrl);
+        return parsed.protocol === 'https:' || parsed.protocol === 'http:';
+    } catch {
+        return false;
+    }
 }
 
 const SOURCE_COLORS: Record<string, string> = {
@@ -34,6 +57,7 @@ export function Timeline({
     onMoveBoundary,
     heatmap,
     sponsorSegments,
+    clipAnchors,
 }: TimelineProps) {
     const trackRef = useRef<HTMLDivElement>(null);
     const [dragIndex, setDragIndex] = useState<number | null>(null);
@@ -130,6 +154,29 @@ export function Timeline({
                     />
                 ))}
 
+                {/* Plan 05 viral short-form clip anchor markers */}
+                {(clipAnchors ?? []).map((anchor) => {
+                    const label = `Viral Clip Anchor (${formatClipViews(anchor.clip_views)})`;
+                    return (
+                        <button
+                            key={`clip-${anchor.id}`}
+                            type="button"
+                            aria-label={label}
+                            onPointerDown={(e) => {
+                                e.stopPropagation();
+                                onSeek(anchor.matched_start_ms);
+                            }}
+                            onClick={(e) => {
+                                e.stopPropagation();
+                                onSeek(anchor.matched_start_ms);
+                            }}
+                            className="absolute top-1 z-20 h-3 w-3 -translate-x-1/2 rotate-45 rounded-[2px] border border-amber-300 bg-purple-600 shadow-sm hover:scale-125"
+                            style={{ left: pct(anchor.matched_start_ms) }}
+                            title={`${label} · ${anchor.clip_platform} · ${formatMs(anchor.matched_start_ms)} (${Math.round(anchor.match_confidence * 100)}% match)`}
+                        />
+                    );
+                })}
+
                 {/* Draggable boundary handles (skip the first — pinned at 0) */}
                 {chapters.map((ch, i) =>
                     i === 0 ? null : (
@@ -179,6 +226,38 @@ export function Timeline({
                 <span>0:00</span>
                 <span>{formatMs(durationMs)}</span>
             </div>
+            {clipAnchors && clipAnchors.length > 0 && (
+                <div className="flex flex-wrap items-center gap-1.5 pt-1" data-testid="viral-clip-anchors-strip">
+                    {clipAnchors.map((anchor) => {
+                        const label = `Viral Clip Anchor (${formatClipViews(anchor.clip_views)})`;
+                        const safeUrl = isSafeClipUrl(anchor.clip_url);
+                        return (
+                            <div
+                                key={`clip-pill-${anchor.id}`}
+                                className="inline-flex items-center gap-1.5 rounded-full border border-purple-500/40 bg-purple-500/10 px-2 py-0.5 text-[11px] text-purple-900 dark:text-purple-200"
+                            >
+                                <button
+                                    type="button"
+                                    onClick={() => onSeek(anchor.matched_start_ms)}
+                                    className="font-medium hover:underline"
+                                >
+                                    {label} · {formatMs(anchor.matched_start_ms)}
+                                </button>
+                                {safeUrl && (
+                                    <a
+                                        href={anchor.clip_url}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="text-[10px] text-amber-700 underline-offset-2 hover:underline dark:text-amber-300"
+                                    >
+                                        Preview clip
+                                    </a>
+                                )}
+                            </div>
+                        );
+                    })}
+                </div>
+            )}
         </div>
     );
 }

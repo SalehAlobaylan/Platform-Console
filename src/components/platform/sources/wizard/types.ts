@@ -1,5 +1,6 @@
 import type {
     SourceType,
+    NormalizationMode,
     ContentSource,
     PreviewSourceResponse,
     CreateSourceRequest,
@@ -40,6 +41,8 @@ export interface RedditConfig {
 export interface WizardState {
     step: WizardStep;
     type: SourceType | null;
+    normalizationMode: NormalizationMode;
+    isVerifiedOfficial: boolean;
     feedUrl: string;
     imageUrl: string;
     name: string;
@@ -55,6 +58,8 @@ export interface WizardState {
 export const initialWizardState: WizardState = {
     step: 1,
     type: null,
+    normalizationMode: 'auto_route',
+    isVerifiedOfficial: false,
     feedUrl: '',
     imageUrl: '',
     name: '',
@@ -70,6 +75,8 @@ export const initialWizardState: WizardState = {
 export type WizardAction =
     | { kind: 'set_step'; step: WizardStep }
     | { kind: 'set_type'; type: SourceType }
+    | { kind: 'set_normalization_mode'; mode: NormalizationMode }
+    | { kind: 'set_is_verified_official'; verified: boolean }
     | { kind: 'set_feed_url'; url: string }
     | { kind: 'set_image_url'; url: string }
     | { kind: 'set_name'; name: string }
@@ -97,6 +104,10 @@ export function wizardReducer(state: WizardState, action: WizardAction): WizardS
                 fetchIntervalMinutes: state.fetchIntervalMinutes,
             };
         }
+        case 'set_normalization_mode':
+            return { ...state, normalizationMode: action.mode };
+        case 'set_is_verified_official':
+            return { ...state, isVerifiedOfficial: action.verified };
         case 'set_feed_url':
             return {
                 ...state,
@@ -266,9 +277,16 @@ export function buildApiConfig(state: WizardState): Record<string, unknown> | un
 }
 
 export function buildCreatePayload(state: WizardState): CreateSourceRequest {
+    const isShortForm = state.type === 'TIKTOK' || state.type === 'INSTAGRAM';
     return {
         name: state.name.trim(),
         type: state.type as SourceType,
+        ...(isShortForm
+            ? {
+                  normalization_mode: state.normalizationMode,
+                  is_verified_official: state.isVerifiedOfficial,
+              }
+            : {}),
         feed_url: state.feedUrl.trim() || undefined,
         image_url: state.imageUrl.trim() || undefined,
         api_config: buildApiConfig(state),
@@ -291,6 +309,8 @@ export function sourceToWizardState(source: ContentSource): WizardState {
     return {
         step: 2,
         type: source.type,
+        normalizationMode: source.normalization_mode ?? 'auto_route',
+        isVerifiedOfficial: source.is_verified_official ?? false,
         feedUrl: source.feed_url ?? '',
         imageUrl: source.image_url ?? '',
         name: source.name,
