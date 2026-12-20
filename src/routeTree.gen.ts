@@ -20,7 +20,6 @@ import { Route as ApiAiMetricsRouteImport } from './routes/api.ai-metrics'
 import { Route as ApiSystemHealthRouteImport } from './routes/api.system-health'
 import { Route as DashboardAdminUsersRouteImport } from './routes/_dashboard.admin_.users'
 import { Route as DashboardPlatformContentRouteImport } from './routes/_dashboard.platform_.content'
-import { Route as DashboardPlatformDatabaseMigrationsRouteImport } from './routes/_dashboard.platform_.database-migrations'
 import { Route as DashboardPlatformEconomicsRouteImport } from './routes/_dashboard.platform_.economics'
 import { Route as DashboardPlatformEnrichmentRouteImport } from './routes/_dashboard.platform_.enrichment'
 import { Route as DashboardPlatformFeedIntegrityRouteImport } from './routes/_dashboard.platform_.feed-integrity'
@@ -52,11 +51,7 @@ import { Route as ApiAuthPasskeysRouteImport } from './routes/api.auth.passkeys'
 import { Route as ApiAuthRefreshRouteImport } from './routes/api.auth.refresh'
 import { Route as ApiAuthResetPasswordRouteImport } from './routes/api.auth.reset-password'
 import { Route as ApiCmsSplatRouteImport } from './routes/api.cms.$'
-import { Route as ApiDatabaseMigrationsActionsRouteImport } from './routes/api.database-migrations.actions'
-import { Route as ApiDatabaseMigrationsProgramsRouteImport } from './routes/api.database-migrations.programs'
-import { Route as ApiDatabaseMigrationsStatusRouteImport } from './routes/api.database-migrations.status'
 import { Route as ApiIamSplatRouteImport } from './routes/api.iam.$'
-import { Route as ApiLocalEnvironmentsActionRouteImport } from './routes/api.local-environments.$action'
 import { Route as ApiSystemHealthMigrationsRouteImport } from './routes/api.system-health.migrations'
 import { Route as ApiSystemHealthRestartRouteImport } from './routes/api.system-health.restart'
 import { Route as DashboardPlatformContentIdRouteImport } from './routes/_dashboard.platform_.content_.$id'
@@ -140,12 +135,6 @@ const DashboardPlatformContentRoute =
   DashboardPlatformContentRouteImport.update({
     id: '/platform_/content',
     path: '/platform/content',
-    getParentRoute: () => DashboardRoute,
-  } as any)
-const DashboardPlatformDatabaseMigrationsRoute =
-  DashboardPlatformDatabaseMigrationsRouteImport.update({
-    id: '/platform_/database-migrations',
-    path: '/platform/database-migrations',
     getParentRoute: () => DashboardRoute,
   } as any)
 const DashboardPlatformEconomicsRoute =
@@ -321,35 +310,11 @@ const ApiCmsSplatRoute = ApiCmsSplatRouteImport.update({
   path: '/api/cms/$',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ApiDatabaseMigrationsActionsRoute =
-  ApiDatabaseMigrationsActionsRouteImport.update({
-    id: '/api/database-migrations/actions',
-    path: '/api/database-migrations/actions',
-    getParentRoute: () => rootRouteImport,
-  } as any)
-const ApiDatabaseMigrationsProgramsRoute =
-  ApiDatabaseMigrationsProgramsRouteImport.update({
-    id: '/api/database-migrations/programs',
-    path: '/api/database-migrations/programs',
-    getParentRoute: () => rootRouteImport,
-  } as any)
-const ApiDatabaseMigrationsStatusRoute =
-  ApiDatabaseMigrationsStatusRouteImport.update({
-    id: '/api/database-migrations/status',
-    path: '/api/database-migrations/status',
-    getParentRoute: () => rootRouteImport,
-  } as any)
 const ApiIamSplatRoute = ApiIamSplatRouteImport.update({
   id: '/api/iam/$',
   path: '/api/iam/$',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ApiLocalEnvironmentsActionRoute =
-  ApiLocalEnvironmentsActionRouteImport.update({
-    id: '/api/local-environments/$action',
-    path: '/api/local-environments/$action',
-    getParentRoute: () => rootRouteImport,
-  } as any)
 const ApiSystemHealthMigrationsRoute =
   ApiSystemHealthMigrationsRouteImport.update({
     id: '/migrations',
@@ -534,7 +499,6 @@ export interface FileRoutesByFullPath {
   '/api/system-health': typeof ApiSystemHealthRouteWithChildren
   '/admin/users': typeof DashboardAdminUsersRoute
   '/platform/content': typeof DashboardPlatformContentRoute
-  '/platform/database-migrations': typeof DashboardPlatformDatabaseMigrationsRoute
   '/platform/economics': typeof DashboardPlatformEconomicsRoute
   '/platform/enrichment': typeof DashboardPlatformEnrichmentRoute
   '/platform/feed-integrity': typeof DashboardPlatformFeedIntegrityRoute
@@ -566,11 +530,7 @@ export interface FileRoutesByFullPath {
   '/api/auth/refresh': typeof ApiAuthRefreshRoute
   '/api/auth/reset-password': typeof ApiAuthResetPasswordRoute
   '/api/cms/$': typeof ApiCmsSplatRoute
-  '/api/database-migrations/actions': typeof ApiDatabaseMigrationsActionsRoute
-  '/api/database-migrations/programs': typeof ApiDatabaseMigrationsProgramsRoute
-  '/api/database-migrations/status': typeof ApiDatabaseMigrationsStatusRoute
   '/api/iam/$': typeof ApiIamSplatRoute
-  '/api/local-environments/$action': typeof ApiLocalEnvironmentsActionRoute
   '/api/system-health/migrations': typeof ApiSystemHealthMigrationsRoute
   '/api/system-health/restart': typeof ApiSystemHealthRestartRoute
   '/platform/content/$id': typeof DashboardPlatformContentIdRoute
@@ -612,7 +572,6 @@ export interface FileRoutesByTo {
   '/': typeof DashboardIndexRoute
   '/admin/users': typeof DashboardAdminUsersRoute
   '/platform/content': typeof DashboardPlatformContentRoute
-  '/platform/database-migrations': typeof DashboardPlatformDatabaseMigrationsRoute
   '/platform/economics': typeof DashboardPlatformEconomicsRoute
   '/platform/enrichment': typeof DashboardPlatformEnrichmentRoute
   '/platform/feed-integrity': typeof DashboardPlatformFeedIntegrityRoute
@@ -644,11 +603,7 @@ export interface FileRoutesByTo {
   '/api/auth/refresh': typeof ApiAuthRefreshRoute
   '/api/auth/reset-password': typeof ApiAuthResetPasswordRoute
   '/api/cms/$': typeof ApiCmsSplatRoute
-  '/api/database-migrations/actions': typeof ApiDatabaseMigrationsActionsRoute
-  '/api/database-migrations/programs': typeof ApiDatabaseMigrationsProgramsRoute
-  '/api/database-migrations/status': typeof ApiDatabaseMigrationsStatusRoute
   '/api/iam/$': typeof ApiIamSplatRoute
-  '/api/local-environments/$action': typeof ApiLocalEnvironmentsActionRoute
   '/api/system-health/migrations': typeof ApiSystemHealthMigrationsRoute
   '/api/system-health/restart': typeof ApiSystemHealthRestartRoute
   '/platform/content/$id': typeof DashboardPlatformContentIdRoute
@@ -692,7 +647,6 @@ export interface FileRoutesById {
   '/_dashboard/': typeof DashboardIndexRoute
   '/_dashboard/admin_/users': typeof DashboardAdminUsersRoute
   '/_dashboard/platform_/content': typeof DashboardPlatformContentRoute
-  '/_dashboard/platform_/database-migrations': typeof DashboardPlatformDatabaseMigrationsRoute
   '/_dashboard/platform_/economics': typeof DashboardPlatformEconomicsRoute
   '/_dashboard/platform_/enrichment': typeof DashboardPlatformEnrichmentRoute
   '/_dashboard/platform_/feed-integrity': typeof DashboardPlatformFeedIntegrityRoute
@@ -724,11 +678,7 @@ export interface FileRoutesById {
   '/api/auth/refresh': typeof ApiAuthRefreshRoute
   '/api/auth/reset-password': typeof ApiAuthResetPasswordRoute
   '/api/cms/$': typeof ApiCmsSplatRoute
-  '/api/database-migrations/actions': typeof ApiDatabaseMigrationsActionsRoute
-  '/api/database-migrations/programs': typeof ApiDatabaseMigrationsProgramsRoute
-  '/api/database-migrations/status': typeof ApiDatabaseMigrationsStatusRoute
   '/api/iam/$': typeof ApiIamSplatRoute
-  '/api/local-environments/$action': typeof ApiLocalEnvironmentsActionRoute
   '/api/system-health/migrations': typeof ApiSystemHealthMigrationsRoute
   '/api/system-health/restart': typeof ApiSystemHealthRestartRoute
   '/_dashboard/platform_/content_/$id': typeof DashboardPlatformContentIdRoute
@@ -772,7 +722,6 @@ export interface FileRouteTypes {
     | '/api/system-health'
     | '/admin/users'
     | '/platform/content'
-    | '/platform/database-migrations'
     | '/platform/economics'
     | '/platform/enrichment'
     | '/platform/feed-integrity'
@@ -804,11 +753,7 @@ export interface FileRouteTypes {
     | '/api/auth/refresh'
     | '/api/auth/reset-password'
     | '/api/cms/$'
-    | '/api/database-migrations/actions'
-    | '/api/database-migrations/programs'
-    | '/api/database-migrations/status'
     | '/api/iam/$'
-    | '/api/local-environments/$action'
     | '/api/system-health/migrations'
     | '/api/system-health/restart'
     | '/platform/content/$id'
@@ -850,7 +795,6 @@ export interface FileRouteTypes {
     | '/'
     | '/admin/users'
     | '/platform/content'
-    | '/platform/database-migrations'
     | '/platform/economics'
     | '/platform/enrichment'
     | '/platform/feed-integrity'
@@ -882,11 +826,7 @@ export interface FileRouteTypes {
     | '/api/auth/refresh'
     | '/api/auth/reset-password'
     | '/api/cms/$'
-    | '/api/database-migrations/actions'
-    | '/api/database-migrations/programs'
-    | '/api/database-migrations/status'
     | '/api/iam/$'
-    | '/api/local-environments/$action'
     | '/api/system-health/migrations'
     | '/api/system-health/restart'
     | '/platform/content/$id'
@@ -929,7 +869,6 @@ export interface FileRouteTypes {
     | '/_dashboard/'
     | '/_dashboard/admin_/users'
     | '/_dashboard/platform_/content'
-    | '/_dashboard/platform_/database-migrations'
     | '/_dashboard/platform_/economics'
     | '/_dashboard/platform_/enrichment'
     | '/_dashboard/platform_/feed-integrity'
@@ -961,11 +900,7 @@ export interface FileRouteTypes {
     | '/api/auth/refresh'
     | '/api/auth/reset-password'
     | '/api/cms/$'
-    | '/api/database-migrations/actions'
-    | '/api/database-migrations/programs'
-    | '/api/database-migrations/status'
     | '/api/iam/$'
-    | '/api/local-environments/$action'
     | '/api/system-health/migrations'
     | '/api/system-health/restart'
     | '/_dashboard/platform_/content_/$id'
@@ -1014,11 +949,7 @@ export interface RootRouteChildren {
   ApiAuthRefreshRoute: typeof ApiAuthRefreshRoute
   ApiAuthResetPasswordRoute: typeof ApiAuthResetPasswordRoute
   ApiCmsSplatRoute: typeof ApiCmsSplatRoute
-  ApiDatabaseMigrationsActionsRoute: typeof ApiDatabaseMigrationsActionsRoute
-  ApiDatabaseMigrationsProgramsRoute: typeof ApiDatabaseMigrationsProgramsRoute
-  ApiDatabaseMigrationsStatusRoute: typeof ApiDatabaseMigrationsStatusRoute
   ApiIamSplatRoute: typeof ApiIamSplatRoute
-  ApiLocalEnvironmentsActionRoute: typeof ApiLocalEnvironmentsActionRoute
   ApiOperatorInvestigationsIdEventsRoute: typeof ApiOperatorInvestigationsIdEventsRoute
 }
 
@@ -1099,13 +1030,6 @@ declare module '@tanstack/react-router' {
       path: '/platform/content'
       fullPath: '/platform/content'
       preLoaderRoute: typeof DashboardPlatformContentRouteImport
-      parentRoute: typeof DashboardRoute
-    }
-    '/_dashboard/platform_/database-migrations': {
-      id: '/_dashboard/platform_/database-migrations'
-      path: '/platform/database-migrations'
-      fullPath: '/platform/database-migrations'
-      preLoaderRoute: typeof DashboardPlatformDatabaseMigrationsRouteImport
       parentRoute: typeof DashboardRoute
     }
     '/_dashboard/platform_/economics': {
@@ -1325,39 +1249,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiCmsSplatRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/database-migrations/actions': {
-      id: '/api/database-migrations/actions'
-      path: '/api/database-migrations/actions'
-      fullPath: '/api/database-migrations/actions'
-      preLoaderRoute: typeof ApiDatabaseMigrationsActionsRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/database-migrations/programs': {
-      id: '/api/database-migrations/programs'
-      path: '/api/database-migrations/programs'
-      fullPath: '/api/database-migrations/programs'
-      preLoaderRoute: typeof ApiDatabaseMigrationsProgramsRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/database-migrations/status': {
-      id: '/api/database-migrations/status'
-      path: '/api/database-migrations/status'
-      fullPath: '/api/database-migrations/status'
-      preLoaderRoute: typeof ApiDatabaseMigrationsStatusRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/api/iam/$': {
       id: '/api/iam/$'
       path: '/api/iam/$'
       fullPath: '/api/iam/$'
       preLoaderRoute: typeof ApiIamSplatRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/local-environments/$action': {
-      id: '/api/local-environments/$action'
-      path: '/api/local-environments/$action'
-      fullPath: '/api/local-environments/$action'
-      preLoaderRoute: typeof ApiLocalEnvironmentsActionRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/system-health/migrations': {
@@ -1572,7 +1468,6 @@ interface DashboardRouteChildren {
   DashboardIndexRoute: typeof DashboardIndexRoute
   DashboardAdminUsersRoute: typeof DashboardAdminUsersRoute
   DashboardPlatformContentRoute: typeof DashboardPlatformContentRoute
-  DashboardPlatformDatabaseMigrationsRoute: typeof DashboardPlatformDatabaseMigrationsRoute
   DashboardPlatformEconomicsRoute: typeof DashboardPlatformEconomicsRoute
   DashboardPlatformEnrichmentRoute: typeof DashboardPlatformEnrichmentRoute
   DashboardPlatformFeedIntegrityRoute: typeof DashboardPlatformFeedIntegrityRoute
@@ -1623,8 +1518,6 @@ const DashboardRouteChildren: DashboardRouteChildren = {
   DashboardIndexRoute: DashboardIndexRoute,
   DashboardAdminUsersRoute: DashboardAdminUsersRoute,
   DashboardPlatformContentRoute: DashboardPlatformContentRoute,
-  DashboardPlatformDatabaseMigrationsRoute:
-    DashboardPlatformDatabaseMigrationsRoute,
   DashboardPlatformEconomicsRoute: DashboardPlatformEconomicsRoute,
   DashboardPlatformEnrichmentRoute: DashboardPlatformEnrichmentRoute,
   DashboardPlatformFeedIntegrityRoute: DashboardPlatformFeedIntegrityRoute,
@@ -1736,11 +1629,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiAuthRefreshRoute: ApiAuthRefreshRoute,
   ApiAuthResetPasswordRoute: ApiAuthResetPasswordRoute,
   ApiCmsSplatRoute: ApiCmsSplatRoute,
-  ApiDatabaseMigrationsActionsRoute: ApiDatabaseMigrationsActionsRoute,
-  ApiDatabaseMigrationsProgramsRoute: ApiDatabaseMigrationsProgramsRoute,
-  ApiDatabaseMigrationsStatusRoute: ApiDatabaseMigrationsStatusRoute,
   ApiIamSplatRoute: ApiIamSplatRoute,
-  ApiLocalEnvironmentsActionRoute: ApiLocalEnvironmentsActionRoute,
   ApiOperatorInvestigationsIdEventsRoute:
     ApiOperatorInvestigationsIdEventsRoute,
 }

@@ -26,7 +26,6 @@ export const operatorRouteManifest: OperatorRouteDescriptor[] = [
   { domain: 'global_ops', view: 'platform_redirect', pattern: /^\/platform$/, canonical_path: '/platform/operations', available_intents: mutableIntents },
   { domain: 'global_ops', view: 'operations', pattern: /^\/platform\/operations$/, canonical_path: '/platform/operations', available_intents: mutableIntents },
   { domain: 'system_health', view: 'cockpit', pattern: /^\/platform\/system-health$/, canonical_path: '/platform/system-health', available_intents: mutableIntents },
-  { domain: 'system_health', view: 'database_migrations', pattern: /^\/platform\/database-migrations$/, canonical_path: '/platform/database-migrations', available_intents: readIntents },
   { domain: 'feed_integrity', view: 'cockpit', pattern: /^\/platform\/feed-integrity$/, canonical_path: '/platform/feed-integrity', available_intents: mutableIntents },
   { domain: 'feed_recovery', view: 'cockpit', pattern: /^\/platform\/recovery$/, canonical_path: '/platform/recovery', available_intents: mutableIntents },
   { domain: 'feed_recovery', view: 'cockpit', pattern: /^\/platform\/feed-recovery$/, canonical_path: '/platform/feed-recovery', available_intents: mutableIntents },

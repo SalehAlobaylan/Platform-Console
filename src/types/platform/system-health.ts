@@ -77,6 +77,32 @@ export interface SystemIssue {
     message: string;
 }
 
+export type MigrationLedgerState =
+    | 'verified'
+    | 'incomplete'
+    | 'drifted'
+    | 'dirty'
+    | 'absent'
+    | 'unknown';
+
+export interface DatabaseMigrationHealth {
+    owner: 'cms' | 'iam';
+    displayName: string;
+    reachable: boolean;
+    ledgerState: MigrationLedgerState;
+    identityState?: string;
+    enforcementMode?: string;
+    migrationVersion?: string | number | null;
+    schemaDigest?: string;
+    writerFenceState?: string;
+}
+
+export interface EnvironmentHealth {
+    name: string;
+    managed: boolean;
+    databases: DatabaseMigrationHealth[];
+}
+
 export interface SystemHealthSnapshot {
     timestamp: string;
     durationMs?: number;
@@ -84,4 +110,5 @@ export interface SystemHealthSnapshot {
     services: ServiceHealth[];
     envAudit: EnvAuditEntry[];
     issues: SystemIssue[];
+    environment?: EnvironmentHealth;
 }

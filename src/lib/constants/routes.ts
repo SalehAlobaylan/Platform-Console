@@ -22,7 +22,6 @@ import {
   ShieldAlert,
   Flag,
   ArchiveRestore,
-  Database,
   type LucideIcon,
 } from 'lucide-react';
 
@@ -48,11 +47,6 @@ export const navigation: NavigationSection[] = [
         name: 'System Health',
         href: '/platform/system-health',
         icon: HeartPulse,
-      },
-      {
-        name: 'Environments & Database Health',
-        href: '/platform/database-migrations',
-        icon: Database,
       },
       {
         name: 'Feed Integrity',
@@ -153,7 +147,6 @@ export const ROUTES = {
     RECOVERY: '/platform/recovery',
     REAL_EXPERIENCE: '/platform/real-experience',
     ECONOMICS: '/platform/economics',
-    DATABASE_MIGRATIONS: '/platform/database-migrations',
   },
   ADMIN: {
     USERS: '/admin/users',

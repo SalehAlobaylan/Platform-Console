@@ -8,7 +8,7 @@ interface MigrateBody {
 }
 
 export async function POST(request: Request): Promise<Response> {
-    if (process.env.WAHB_MANAGED_ENV === '1') return Response.json({ message: 'Stop the stack, then use scripts/env.sh prepare for the selected environment.', cockpit: '/platform/database-migrations' }, { status: 409 });
+    if (process.env.WAHB_MANAGED_ENV === '1') return Response.json({ message: 'Run ./scripts/migrate.sh --env <name> apply from the terminal for the selected environment.', cockpit: '/platform/system-health' }, { status: 409 });
     let body: MigrateBody;
     try {
         body = (await request.json()) as MigrateBody;

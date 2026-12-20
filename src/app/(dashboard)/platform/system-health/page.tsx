@@ -24,6 +24,7 @@ import { DependencyGrid } from '@/components/platform/system-health/dependency-g
 import { ModelLoadPanel } from '@/components/platform/system-health/model-load-panel';
 import { MediaWorkerPanel } from '@/components/platform/system-health/media-worker-panel';
 import { EnvAuditPanel } from '@/components/platform/system-health/env-audit-panel';
+import { EnvironmentStatusCard } from '@/components/platform/system-health/environment-status-card';
 import { IssuesPanel } from '@/components/platform/system-health/issues-panel';
 import { useSystemHealth } from '@/hooks/use-system-health';
 import { useSystemAutopilotStatus } from '@/hooks/use-system-autopilot';
@@ -276,6 +277,7 @@ function SystemHealthWorkspace() {
                   />
                 </div>
               </div>
+              <EnvironmentStatusCard environment={data.environment} />
               <section aria-labelledby="infrastructure-title">
                 <div className="mb-3">
                   <h2

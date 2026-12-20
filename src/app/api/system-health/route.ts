@@ -5,8 +5,11 @@ import {
     queueWarnings,
 } from '@/lib/system-health/aggregation';
 import type {
+    DatabaseMigrationHealth,
     DependencyHealth,
     EnvAuditEntry,
+    EnvironmentHealth,
+    MigrationLedgerState,
     ModelLoad,
     ServiceHealth,
     ServiceName,
@@ -533,6 +536,82 @@ function collectIssues(
     return issues;
 }
 
+function parseLedgerState(value: unknown): MigrationLedgerState {
+    if (
+        value === 'verified' ||
+        value === 'incomplete' ||
+        value === 'drifted' ||
+        value === 'dirty' ||
+        value === 'absent'
+    ) {
+        return value;
+    }
+    return 'unknown';
+}
+
+function extractEnvironmentHealth(services: ServiceHealth[]): EnvironmentHealth {
+    const cms = services.find((s) => s.name === 'cms');
+    const iam = services.find((s) => s.name === 'iam');
+
+    const cmsRaw = asRecord(cms?.raw);
+    const cmsContract = asRecord(cmsRaw?.database_contract);
+    const cmsWriterFence = asRecord(cmsRaw?.writer_fence);
+
+    const iamRaw = asRecord(iam?.raw);
+    const iamComponents = asRecord(iamRaw?.components);
+    const iamContract = asRecord(iamComponents?.database_contract);
+
+    const databases: DatabaseMigrationHealth[] = [
+        {
+            owner: 'cms',
+            displayName: 'CMS Database',
+            reachable: Boolean(cms && cms.status !== 'unhealthy' && cms.httpStatus !== null),
+            ledgerState: parseLedgerState(cmsContract?.ledger_state),
+            identityState:
+                typeof cmsContract?.identity_state === 'string'
+                    ? cmsContract.identity_state
+                    : undefined,
+            enforcementMode:
+                typeof cmsContract?.enforcement_mode === 'string'
+                    ? cmsContract.enforcement_mode
+                    : undefined,
+            schemaDigest:
+                typeof cmsContract?.schema_digest === 'string'
+                    ? cmsContract.schema_digest
+                    : undefined,
+            writerFenceState:
+                typeof cmsWriterFence?.state === 'string'
+                    ? cmsWriterFence.state
+                    : undefined,
+        },
+        {
+            owner: 'iam',
+            displayName: 'IAM Database',
+            reachable: Boolean(iam && iam.status !== 'unhealthy' && iam.httpStatus !== null),
+            ledgerState: parseLedgerState(iamContract?.ledger_state),
+            identityState:
+                typeof iamContract?.identity_state === 'string'
+                    ? iamContract.identity_state
+                    : undefined,
+            enforcementMode:
+                typeof iamContract?.enforcement_mode === 'string'
+                    ? iamContract.enforcement_mode
+                    : undefined,
+            migrationVersion:
+                typeof iamContract?.migration_version === 'string' ||
+                typeof iamContract?.migration_version === 'number'
+                    ? iamContract.migration_version
+                    : null,
+        },
+    ];
+
+    return {
+        name: process.env.WAHB_ENVIRONMENT_ID?.trim() || 'unmanaged',
+        managed: process.env.WAHB_MANAGED_ENV === '1',
+        databases,
+    };
+}
+
 export async function GET(request: Request): Promise<Response> {
     // Require an authenticated console session. This snapshot exposes internal
     // service URLs, versions, model inventory and env-var presence — admin-only
@@ -596,6 +675,7 @@ export async function GET(request: Request): Promise<Response> {
         services,
         envAudit,
         issues: collectIssues(services, envAudit),
+        environment: extractEnvironmentHealth(services),
     };
 
     return Response.json(snapshot);

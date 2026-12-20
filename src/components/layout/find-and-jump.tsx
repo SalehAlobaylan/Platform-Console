@@ -19,7 +19,7 @@ type Destination = { id?: string; label: string; href: string; context?: string 
 type SourceHit = { id: string; name: string; type: string; category: string };
 type StoryHit = { id: string; label: string };
 type ParentHit = { id: string; title?: string; source_name?: string };
-const adminPages = new Set(['/platform/operations', '/platform/workload', '/platform/database-migrations', '/admin/users']);
+const adminPages = new Set(['/platform/operations', '/platform/workload', '/admin/users']);
 const pageItems = navigation.flatMap(section => section.items.map(item => ({
     label: item.name, href: item.href, context: section.title,
 })));
