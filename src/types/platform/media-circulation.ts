@@ -659,6 +659,21 @@ export interface MediaSourceRunTrace {
     attributed_items: MediaSourceRunTraceItem[];
 }
 
+export interface MediaCirculationStudioBacklog {
+    state: 'current' | 'paused' | 'off' | 'unavailable' | string;
+    headline?: string;
+    review_queue_depth?: number | null;
+    aged_count?: number | null;
+    oldest_case_age_hours?: number | null;
+    transcript_auto_repair?: number | null;
+    helper_enabled: boolean;
+    helper_mode?: string;
+    helper_paused: boolean;
+    snapshot_at?: string | null;
+    inbox_url: string;
+    unavailable_reason?: string;
+}
+
 export interface MediaCirculationCockpit {
     health: MediaCirculationCockpitHealth;
     storage: StorageProofMetrics;
@@ -673,6 +688,8 @@ export interface MediaCirculationCockpit {
     /** Optional so a Console deployed ahead of CMS degrades without inventing delivery status. */
     delivery?: MediaCirculationDeliveryProof;
     schedules?: MediaCirculationSourceScheduleProof;
+    /** Read-only Studio helper backlog visibility overlay (zero control coupling). */
+    studio_backlog?: MediaCirculationStudioBacklog;
 }
 
 export interface MediaCirculationOverride {

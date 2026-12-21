@@ -199,6 +199,7 @@ export interface MediaAtomizationChapter {
     playback_type?: string | null;
     fallback_playback_url?: string | null;
     has_video?: boolean | null;
+    latest_autopilot_action?: import('./media-studio-autopilot').StudioLatestActionSummary | null;
     updated_at: string;
 }
 

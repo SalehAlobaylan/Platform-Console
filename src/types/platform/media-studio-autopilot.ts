@@ -24,6 +24,29 @@ export interface MediaStudioAutopilotPolicy {
     last_run_at?: string | null;
 }
 
+export type MediaStudioAutopilotPolicyPatch = Partial<MediaStudioAutopilotPolicy> & {
+    confirm_safe_auto_promotion?: boolean;
+};
+
+export interface StudioLatestActionSummary {
+    action_id: string;
+    run_id: string;
+    chapter_id: string;
+    verdict: string;
+    tool_name: string;
+    status: string;
+    guardrail?: string;
+    reason?: string;
+    proposal_confidence?: number;
+    human_outcome?: string;
+    started_at: string;
+}
+
+export interface MediaStudioActionDetail {
+    action: MediaStudioAction;
+    run_id: string;
+}
+
 export interface StudioHealthSnapshot {
     review_queue_depth: number;
     aged_count: number;

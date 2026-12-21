@@ -23,6 +23,7 @@ import { OverrideManager } from './override-manager';
 import { SettingsForm } from './settings-form';
 import { SourceRunTraceSheet } from './source-run-trace-sheet';
 import { SourceScheduleProof } from './source-schedule-proof';
+import { StudioBacklogOverlay } from './studio-backlog-overlay';
 import { SupplyContinuityPanel } from './supply-continuity-panel';
 import { SourceDiversityPanel } from './source-diversity-panel';
 
@@ -200,6 +201,8 @@ export function MediaCirculationCockpitView({
             {cockpit.autopilot ? (
                 <AutopilotStrip autopilot={cockpit.autopilot} policy={cockpit.policy} savingPolicy={savingPolicy} onSavePolicy={onSavePolicy} />
             ) : null}
+
+            <StudioBacklogOverlay backlog={cockpit.studio_backlog} />
 
             <DeliveryProof proof={cockpit.delivery} onInspect={(requestID) => setParams({ trace: requestID })} />
 

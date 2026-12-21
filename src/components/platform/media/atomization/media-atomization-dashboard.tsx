@@ -28,6 +28,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { MediaStudioWorkbench } from '@/components/platform/media/studio/media-studio-workbench';
+import { StudioAutopilotBadge } from '@/components/platform/media/studio/studio-autopilot-badge';
 import { StudioAutopilotPanel } from '@/components/platform/media/studio/studio-autopilot-panel';
 import { MediaJourneyGuide, MediaJourneyList, EpisodeJourney, useJourneyLocale } from '@/components/platform/media/studio/media-journey';
 import { PublishedJourney } from '@/components/platform/media/studio/published-journey';
@@ -928,6 +929,7 @@ function ReviewQueue({
                                         {Math.round((chapter.confidence ?? 0) * 100)}%
                                     </Badge>
                                     {invalidDuration && <Badge variant="destructive">invalid duration</Badge>}
+                                    <StudioAutopilotBadge action={chapter.latest_autopilot_action} />
                                 </div>
                                 <p className="mt-1 line-clamp-1 text-sm text-muted-foreground" dir="auto">
                                     {chapter.parent_title ?? 'Untitled parent'} · {chapter.source_name ?? 'Unknown source'}

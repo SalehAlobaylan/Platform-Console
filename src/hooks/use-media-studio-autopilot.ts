@@ -1,16 +1,20 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+    getStudioAutopilotAction,
     getStudioAutopilotInsights,
     getStudioAutopilotRun,
     listStudioAutopilotProposals,
     resolveStudioAutopilotProposal,
     getStudioAutopilotStatus,
     listStudioAutopilotRuns,
+    lockStudioTrustCode,
     pauseStudioAutopilot,
+    resumeStudioAutopilot,
     runStudioAutopilotNow,
+    unlockStudioTrustCode,
     updateStudioAutopilotPolicy,
 } from '@/lib/api/cms/media-studio-autopilot';
-import type { MediaStudioAutopilotPolicy } from '@/types/platform/media-studio-autopilot';
+import type { MediaStudioAutopilotPolicyPatch } from '@/types/platform/media-studio-autopilot';
 import { toast } from '@/components/ui/toast';
 
 export const studioAutopilotKeys = {
@@ -19,6 +23,7 @@ export const studioAutopilotKeys = {
     insights: () => [...studioAutopilotKeys.all, 'insights'] as const,
     runs: () => [...studioAutopilotKeys.all, 'runs'] as const,
     run: (id: string) => [...studioAutopilotKeys.all, 'run', id] as const,
+    action: (id: string) => [...studioAutopilotKeys.all, 'action', id] as const,
     proposals: () => [...studioAutopilotKeys.all, 'proposals'] as const,
 };
 
@@ -53,6 +58,14 @@ export function useStudioAutopilotRun(id: string | null) {
     });
 }
 
+export function useStudioAutopilotAction(id: string | null) {
+    return useQuery({
+        queryKey: studioAutopilotKeys.action(id ?? ''),
+        queryFn: () => getStudioAutopilotAction(id as string),
+        enabled: !!id,
+    });
+}
+
 export function useStudioAutopilotProposals() {
     return useQuery({
         queryKey: studioAutopilotKeys.proposals(),
@@ -80,13 +93,16 @@ export function useResolveStudioAutopilotProposal() {
 export function useUpdateStudioAutopilotPolicy() {
     const qc = useQueryClient();
     return useMutation({
-        mutationFn: (data: Partial<MediaStudioAutopilotPolicy>) =>
+        mutationFn: (data: MediaStudioAutopilotPolicyPatch) =>
             updateStudioAutopilotPolicy(data),
         onSuccess: () => {
             qc.invalidateQueries({ queryKey: studioAutopilotKeys.status() });
             toast({ title: 'Studio autopilot policy updated' });
         },
-        onError: () => toast({ title: 'Failed to update policy', variant: 'destructive' }),
+        onError: (err: unknown) => {
+            const message = (err as { message?: string })?.message ?? 'Failed to update policy';
+            toast({ title: 'Failed to update policy', description: message, variant: 'destructive' });
+        },
     });
 }
 
@@ -114,5 +130,48 @@ export function usePauseStudioAutopilot() {
             toast({ title: 'Studio autopilot paused' });
         },
         onError: () => toast({ title: 'Failed to pause', variant: 'destructive' }),
+    });
+}
+
+export function useResumeStudioAutopilot() {
+    const qc = useQueryClient();
+    return useMutation({
+        mutationFn: resumeStudioAutopilot,
+        onSuccess: () => {
+            qc.invalidateQueries({ queryKey: studioAutopilotKeys.status() });
+            toast({ title: 'Studio autopilot resumed' });
+        },
+        onError: () => toast({ title: 'Failed to resume', variant: 'destructive' }),
+    });
+}
+
+export function useLockStudioTrustCode() {
+    const qc = useQueryClient();
+    return useMutation({
+        mutationFn: ({ code, reason }: { code: string; reason?: string }) =>
+            lockStudioTrustCode(code, reason),
+        onSuccess: (_, vars) => {
+            qc.invalidateQueries({ queryKey: studioAutopilotKeys.status() });
+            toast({ title: `Locked ${vars.code} off auto-publish` });
+        },
+        onError: (err: unknown) => {
+            const message = (err as { message?: string })?.message ?? 'Failed to lock review code';
+            toast({ title: 'Failed to lock review code', description: message, variant: 'destructive' });
+        },
+    });
+}
+
+export function useUnlockStudioTrustCode() {
+    const qc = useQueryClient();
+    return useMutation({
+        mutationFn: (code: string) => unlockStudioTrustCode(code),
+        onSuccess: (_, code) => {
+            qc.invalidateQueries({ queryKey: studioAutopilotKeys.status() });
+            toast({ title: `Unlocked ${code}` });
+        },
+        onError: (err: unknown) => {
+            const message = (err as { message?: string })?.message ?? 'Failed to unlock review code';
+            toast({ title: 'Failed to unlock review code', description: message, variant: 'destructive' });
+        },
     });
 }

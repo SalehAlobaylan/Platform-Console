@@ -1,6 +1,12 @@
 'use client';
 
+import { Lock, Unlock } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import {
+    useLockStudioTrustCode,
+    useUnlockStudioTrustCode,
+} from '@/hooks/use-media-studio-autopilot';
 import type {
     MediaStudioAutopilotPolicy,
     StudioReasonCodeTrust,
@@ -13,10 +19,13 @@ interface Props {
 
 /**
  * How close each reason code is to earning auto-publish. A code auto-publishes
- * only when all three thresholds are met. The bars turn the trust table into a
- * progress story: "merged_short is 3/20 human decisions in — not there yet."
+ * only when all three thresholds are met AND the operator has not locked it off.
  */
 export function StudioTrustProgress({ trust, policy }: Props) {
+    const lockCode = useLockStudioTrustCode();
+    const unlockCode = useUnlockStudioTrustCode();
+    const pending = lockCode.isPending || unlockCode.isPending;
+
     return (
         <section className="rounded-xl border border-border bg-card p-4">
             <h2 className="text-sm font-semibold">
@@ -24,6 +33,7 @@ export function StudioTrustProgress({ trust, policy }: Props) {
             </h2>
             <p className="mt-0.5 text-xs text-muted-foreground">
                 A code auto-publishes only after enough human decisions prove the call is safe.
+                Lock any code to force human review even if thresholds are met.
             </p>
 
             <div className="mt-3 space-y-4">
@@ -34,17 +44,55 @@ export function StudioTrustProgress({ trust, policy }: Props) {
                     const decisionsOk = t.decisions >= policy.trust_min_decisions;
                     return (
                         <div key={t.code}>
-                            <div className="mb-1.5 flex items-center gap-2">
-                                <span className="font-mono text-xs">{t.code}</span>
-                                <Badge
-                                    className={
-                                        t.earned
-                                            ? 'bg-emerald-500/15 text-emerald-300'
-                                            : 'bg-muted text-muted-foreground'
-                                    }
-                                >
-                                    {t.earned ? 'earned' : 'earning'}
-                                </Badge>
+                            <div className="mb-1.5 flex items-center justify-between gap-2">
+                                <div className="flex items-center gap-2">
+                                    <span className="font-mono text-xs">{t.code}</span>
+                                    {t.locked_off ? (
+                                        <Badge className="bg-rose-500/15 text-rose-300">
+                                            locked off
+                                        </Badge>
+                                    ) : (
+                                        <Badge
+                                            className={
+                                                t.earned
+                                                    ? 'bg-emerald-500/15 text-emerald-300'
+                                                    : 'bg-muted text-muted-foreground'
+                                            }
+                                        >
+                                            {t.earned ? 'earned' : 'earning'}
+                                        </Badge>
+                                    )}
+                                </div>
+                                {t.locked_off ? (
+                                    <Button
+                                        type="button"
+                                        size="sm"
+                                        variant="outline"
+                                        className="h-7 px-2 text-xs"
+                                        disabled={pending}
+                                        onClick={() => unlockCode.mutate(t.code)}
+                                    >
+                                        <Unlock className="mr-1 h-3 w-3" />
+                                        Unlock
+                                    </Button>
+                                ) : (
+                                    <Button
+                                        type="button"
+                                        size="sm"
+                                        variant="outline"
+                                        className="h-7 px-2 text-xs"
+                                        disabled={pending}
+                                        onClick={() =>
+                                            lockCode.mutate({
+                                                code: t.code,
+                                                reason: 'Operator locked off auto-publish',
+                                            })
+                                        }
+                                    >
+                                        <Lock className="mr-1 h-3 w-3" />
+                                        Lock off
+                                    </Button>
+                                )}
                             </div>
                             <Bar
                                 label={`Human decisions ${t.decisions}/${policy.trust_min_decisions}`}

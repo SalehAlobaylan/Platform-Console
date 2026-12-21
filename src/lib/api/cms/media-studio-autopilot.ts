@@ -1,7 +1,9 @@
 import { cmsClient } from '@/lib/api/client';
 import type {
+    MediaStudioActionDetail,
     MediaStudioAutopilotInsights,
     MediaStudioAutopilotPolicy,
+    MediaStudioAutopilotPolicyPatch,
     MediaStudioAutopilotStatus,
     MediaStudioRun,
     MediaStudioRunDetail,
@@ -30,7 +32,7 @@ export async function getStudioAutopilotPolicy(): Promise<MediaStudioAutopilotPo
 
 /** PUT /admin/media/studio/autopilot/policy */
 export async function updateStudioAutopilotPolicy(
-    data: Partial<MediaStudioAutopilotPolicy>
+    data: MediaStudioAutopilotPolicyPatch
 ): Promise<MediaStudioAutopilotPolicy> {
     const res = await cmsClient.put<{ data: MediaStudioAutopilotPolicy }>(`${BASE}/policy`, data);
     return res.data;
@@ -56,6 +58,14 @@ export async function getStudioAutopilotRun(id: string): Promise<MediaStudioRunD
     return res.data;
 }
 
+/** GET /admin/media/studio/autopilot/actions/:id — single action detail for deep links. */
+export async function getStudioAutopilotAction(id: string): Promise<MediaStudioActionDetail> {
+    const res = await cmsClient.get<{ data: MediaStudioActionDetail }>(
+        `${BASE}/actions/${encodeURIComponent(id)}`
+    );
+    return res.data;
+}
+
 /** GET /admin/media/studio/autopilot/proposals — durable human proposal inbox. */
 export async function listStudioAutopilotProposals(): Promise<MediaStudioProposalInboxItem[]> {
     const res = await cmsClient.get<{ data: { items: MediaStudioProposalInboxItem[] } }>(`${BASE}/proposals`);
@@ -78,5 +88,33 @@ export async function pauseStudioAutopilot(minutes: number): Promise<{ paused_un
     const res = await cmsClient.post<{ data: { paused_until: string } }>(`${BASE}/pause`, {
         minutes,
     });
+    return res.data;
+}
+
+/** POST /admin/media/studio/autopilot/resume */
+export async function resumeStudioAutopilot(): Promise<{ paused_until: null }> {
+    const res = await cmsClient.post<{ data: { paused_until: null } }>(`${BASE}/resume`);
+    return res.data;
+}
+
+/** POST /admin/media/studio/autopilot/trust/:code/lock */
+export async function lockStudioTrustCode(
+    code: string,
+    reason?: string
+): Promise<{ review_code: string; locked_off: boolean }> {
+    const res = await cmsClient.post<{ data: { review_code: string; locked_off: boolean } }>(
+        `${BASE}/trust/${encodeURIComponent(code)}/lock`,
+        reason ? { reason } : {}
+    );
+    return res.data;
+}
+
+/** DELETE /admin/media/studio/autopilot/trust/:code/lock */
+export async function unlockStudioTrustCode(
+    code: string
+): Promise<{ review_code: string; locked_off: boolean }> {
+    const res = await cmsClient.delete<{ data: { review_code: string; locked_off: boolean } }>(
+        `${BASE}/trust/${encodeURIComponent(code)}/lock`
+    );
     return res.data;
 }
