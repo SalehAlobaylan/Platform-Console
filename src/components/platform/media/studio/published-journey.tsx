@@ -3,14 +3,13 @@
 import { useState } from 'react';
 import Link from '@/lib/console-link';
 import { usePathname, useRouter, useSearchParams } from '@/lib/navigation';
-import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useInfiniteQuery } from '@tanstack/react-query';
 import { Archive, CheckCircle2, Clock3, ExternalLink, Loader2, Play, Square } from 'lucide-react';
-import { toast } from '@/components/ui/toast';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { cmsClient } from '@/lib/api/client';
-import { fetchPublishedJourney, journeyKeys, type PublishedUnit } from '@/lib/api/cms/media-journey';
+import { fetchPublishedJourney, type PublishedUnit } from '@/lib/api/cms/media-journey';
 import { cn } from '@/lib/utils';
+import { ArchiveMediaDialog, type ArchiveDialogTarget } from './archive-media-dialog';
 import { useJourneyLocale } from './media-journey';
 import type { AtomizationFilters } from '@/types/platform/media-atomization';
 
@@ -78,7 +77,6 @@ export function PublishedJourney({ filters }: { filters: AtomizationFilters }) {
     const params = useSearchParams();
     const router = useRouter();
     const pathname = usePathname();
-    const client = useQueryClient();
     const path = params.get('path') ?? 'all';
     const setPath = (value: string) => {
         const next = new URLSearchParams(params.toString());
@@ -87,27 +85,7 @@ export function PublishedJourney({ filters }: { filters: AtomizationFilters }) {
         router.push(`${pathname}?${next}`, { scroll: false });
     };
     const [preview, setPreview] = useState<string>();
-    const [archivingId, setArchivingId] = useState<string | null>(null);
-
-    const archiveMutation = useMutation({
-        mutationFn: async (unit: PublishedUnit) => {
-            setArchivingId(unit.id);
-            await cmsClient.post('/admin/content/bulk-status', { ids: [unit.id], to_status: 'ARCHIVED' });
-            return unit;
-        },
-        onSuccess: (unit) => {
-            toast({ title: ar ? `تمت أرشفة "${unit.title}".` : `Archived "${unit.title}".`, variant: 'success' });
-        },
-        onError: (err: Error) => {
-            toast({ title: ar ? 'تعذّرت الأرشفة.' : 'Failed to archive unit.', description: err.message, variant: 'destructive' });
-        },
-        onSettled: () => {
-            setArchivingId(null);
-            void client.invalidateQueries({ queryKey: journeyKeys.all });
-            void client.invalidateQueries({ queryKey: ['media-atomization'] });
-            void client.invalidateQueries({ queryKey: ['content'] });
-        },
-    });
+    const [archiveTarget, setArchiveTarget] = useState<ArchiveDialogTarget | null>(null);
 
     const query = useInfiniteQuery({
         queryKey: ['media-journey', 'published', filters.source, filters.q, filters.bucket, path],
@@ -211,7 +189,6 @@ export function PublishedJourney({ filters }: { filters: AtomizationFilters }) {
                 <div className="divide-y divide-border/60 border-t border-border/60">
                     {items.map((item) => {
                         const isPlaying = preview === item.id;
-                        const isArchiving = archiveMutation.isPending && archivingId === item.id;
                         return (
                             <article key={item.id} className={cn('px-4 py-3 transition-colors', isPlaying ? 'bg-[#2CBAC6]/[0.04]' : 'hover:bg-muted/15')}>
                                 <div className="flex flex-col gap-2.5 lg:flex-row lg:items-center lg:justify-between">
@@ -263,14 +240,18 @@ export function PublishedJourney({ filters }: { filters: AtomizationFilters }) {
                                             size="sm"
                                             variant="ghost"
                                             className="h-7 w-7 p-0 text-muted-foreground hover:text-foreground"
-                                            disabled={isArchiving}
-                                            title={ar ? 'أرشفة' : 'Archive'}
-                                            onClick={() => {
-                                                const msg = ar ? `أرشفة "${item.title}"؟` : `Archive "${item.title}"?`;
-                                                if (window.confirm(msg)) archiveMutation.mutate(item);
-                                            }}
+                                            title={ar ? 'أرشفة وتحرير المساحة' : 'Archive & free storage'}
+                                            onClick={() =>
+                                                setArchiveTarget({
+                                                    ids: [item.id],
+                                                    title: item.title ?? (ar ? 'أرشفة المقطع' : 'Archive unit'),
+                                                    subtitle: ar
+                                                        ? 'سيتم إخفاء هذا المقطع من خلاصة Pods مع خيار حذف ملفات الوسائط من R2.'
+                                                        : 'Removes this unit from the Pods feed with the option to free its R2 media files.',
+                                                })
+                                            }
                                         >
-                                            {isArchiving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Archive className="h-3.5 w-3.5" />}
+                                            <Archive className="h-3.5 w-3.5" />
                                         </Button>
                                     </div>
                                 </div>
@@ -299,6 +280,12 @@ export function PublishedJourney({ filters }: { filters: AtomizationFilters }) {
                     </Button>
                 </div>
             )}
+
+            <ArchiveMediaDialog
+                target={archiveTarget}
+                onOpenChange={(open) => !open && setArchiveTarget(null)}
+                ar={ar}
+            />
         </section>
     );
 }

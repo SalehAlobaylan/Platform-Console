@@ -40,6 +40,7 @@ import { Switch } from '@/components/ui/switch';
 import { MediaStudioWorkbench } from '@/components/platform/media/studio/media-studio-workbench';
 import { StudioAutopilotBadge } from '@/components/platform/media/studio/studio-autopilot-badge';
 import { StudioAutopilotPanel } from '@/components/platform/media/studio/studio-autopilot-panel';
+import { ArchiveMediaDialog, type ArchiveDialogTarget } from '@/components/platform/media/studio/archive-media-dialog';
 import { MediaJourneyGuide, MediaJourneyList, EpisodeJourney, useJourneyLocale } from '@/components/platform/media/studio/media-journey';
 import { PublishedJourney } from '@/components/platform/media/studio/published-journey';
 import { JourneyActions } from '@/components/platform/media/studio/journey-actions';
@@ -79,7 +80,6 @@ import {
 } from '@/hooks/use-media-acquisition';
 import { usePodsAutomation } from '@/hooks/use-pods-automation';
 import { toast } from '@/components/ui/toast';
-import { cmsClient } from '@/lib/api/client';
 import { cn } from '@/lib/utils';
 import {
     atomizeMediaParent,
@@ -453,10 +453,11 @@ function PolicyPill({ label, value, accent }: { label: string; value: string; ac
 }
 
 const policySwitches = [
-    ['chaptering_enabled', 'Chaptering'],
-    ['auto_publish_high_confidence', 'Auto-publish'],
-    ['preserve_video', 'Preserve video'],
-    ['remove_sponsor_segments', 'Remove sponsors'],
+    ['chaptering_enabled', 'Chaptering', ''],
+    ['auto_publish_high_confidence', 'Auto-publish', ''],
+    ['preserve_video', 'Preserve video', ''],
+    ['remove_sponsor_segments', 'Remove sponsors', ''],
+    ['keep_parent_media_after_atomization', 'Keep full episode copy after atomization', 'Off by default: automatically frees the full episode R2 copy once chapters publish while keeping chapters, transcript, and thumbnail intact.'],
 ] as const;
 
 const policyNumbers = [
@@ -486,7 +487,7 @@ function PolicyEditor({
     let invalid = false;
     for (const [key, label] of policySwitches) {
         const next = draft[key];
-        if (typeof next === 'boolean' && next !== policy?.[key]) {
+        if (typeof next === 'boolean' && next !== Boolean(policy?.[key])) {
             patch[key] = next;
             summary.push(`${label}: ${policy?.[key] ? 'On' : 'Off'} → ${next ? 'On' : 'Off'}`);
         }
@@ -538,15 +539,21 @@ function PolicyEditor({
                 }}
             >
                 <div className="grid divide-y divide-border/50 sm:grid-cols-2 sm:divide-x sm:divide-y-0">
-                    {policySwitches.map(([key, label], idx) => (
+                    {policySwitches.map(([key, label, hint], idx) => (
                         <div
                             key={key}
                             className={cn(
                                 'flex items-center justify-between gap-3 px-4 py-3',
-                                idx >= 2 && 'sm:border-t sm:border-border/50'
+                                idx >= 2 && 'sm:border-t sm:border-border/50',
+                                idx === 4 && 'sm:col-span-2 sm:border-l-0'
                             )}
                         >
-                            <span className="text-xs font-medium text-foreground">{label}</span>
+                            <div className="min-w-0">
+                                <span className="text-xs font-medium text-foreground">{label}</span>
+                                {hint ? (
+                                    <p className="mt-0.5 text-[11px] leading-snug text-muted-foreground">{hint}</p>
+                                ) : null}
+                            </div>
                             <Switch
                                 checked={Boolean(draft[key] ?? policy?.[key])}
                                 disabled={!editable}
@@ -695,6 +702,7 @@ function AtomizationRail({
     const firstActive = columns.find((column) => column.count > 0)?.key ?? columns[0]?.key ?? 'ready';
     const [selectedStage, setSelectedStage] = useState(firstActive);
     const [focusedLane, setFocusedLane] = useState<string | null>(null);
+    const [archiveTarget, setArchiveTarget] = useState<ArchiveDialogTarget | null>(null);
     const laneRefs = useRef<Record<string, HTMLDivElement | null>>({});
 
     useEffect(() => {
@@ -796,6 +804,7 @@ function AtomizationRail({
                                     filters={filters}
                                     onOpenStudio={onOpenStudio}
                                     onOpenReview={onOpenReview}
+                                    onRequestArchive={setArchiveTarget}
                                 />
                             </div>
                         ))}
@@ -852,11 +861,16 @@ function AtomizationRail({
                     </SelectContent>
                 </Select>
                 {selected ? (
-                    <RailLane key={`${JSON.stringify(filters)}:${selected.key}`} column={selected} filters={filters} mobile onOpenStudio={onOpenStudio} onOpenReview={onOpenReview} />
+                    <RailLane key={`${JSON.stringify(filters)}:${selected.key}`} column={selected} filters={filters} mobile onOpenStudio={onOpenStudio} onOpenReview={onOpenReview} onRequestArchive={setArchiveTarget} />
                 ) : (
                     <EmptyBox text="No pipeline data yet." />
                 )}
             </div>
+
+            <ArchiveMediaDialog
+                target={archiveTarget}
+                onOpenChange={(open) => !open && setArchiveTarget(null)}
+            />
         </section>
     );
 }
@@ -868,7 +882,7 @@ type LaneBulkAction = {
     onClick: () => void | Promise<void>;
 };
 
-function RailLane({ column, filters, mobile = false, onOpenStudio, onOpenReview }: { column: MediaAtomizationPipelineColumn; filters: AtomizationFilters; mobile?: boolean; onOpenStudio: (id: string) => void; onOpenReview: () => void }) {
+function RailLane({ column, filters, mobile = false, onOpenStudio, onOpenReview, onRequestArchive }: { column: MediaAtomizationPipelineColumn; filters: AtomizationFilters; mobile?: boolean; onOpenStudio: (id: string) => void; onOpenReview: () => void; onRequestArchive: (target: ArchiveDialogTarget) => void }) {
     const queryClient = useQueryClient();
     const [extra, setExtra] = useState<MediaAtomizationPipelineItem[]>([]);
     const [cursor, setCursor] = useState<string | undefined>(column.next_cursor);
@@ -935,23 +949,15 @@ function RailLane({ column, filters, mobile = false, onOpenStudio, onOpenReview 
         setBusyAction(null);
     };
 
-    const archiveIds = async (ids: string[], noun: string, extraWarning?: string) => {
+    const archiveIds = (ids: string[], noun: string, extraWarning?: string) => {
         if (ids.length === 0 || busyAction) return;
-        const confirmText = `Archive ${ids.length} loaded ${noun} episode${ids.length === 1 ? '' : 's'} so they leave the active workflow board?${extraWarning ? ` ${extraWarning}` : ''}`;
-        if (!window.confirm(confirmText)) return;
-        setBusyAction('archive');
-        setError(undefined);
-        try {
-            await cmsClient.post('/admin/content/bulk-status', { ids, to_status: 'ARCHIVED' });
-            invalidateBoard();
-            toast({ title: `Archived ${ids.length} ${noun} episode${ids.length === 1 ? '' : 's'}`, variant: 'success' });
-        } catch (cause) {
-            const message = cause instanceof Error ? cause.message : `Unable to archive ${noun} episodes`;
-            setError(message);
-            toast({ title: 'Archive failed', description: message, variant: 'destructive' });
-        } finally {
-            setBusyAction(null);
-        }
+        onRequestArchive({
+            ids,
+            title: `Archive ${ids.length} ${noun} episode${ids.length === 1 ? '' : 's'}`,
+            subtitle: extraWarning
+                ? `${extraWarning} Database rows stay intact so feeds will not re-ingest.`
+                : 'Moves episodes off the active workflow board. Database rows stay intact so feeds will not re-ingest.',
+        });
     };
 
     const downloadableIds = column.key === 'awaiting_download'
@@ -1214,7 +1220,7 @@ function RailLane({ column, filters, mobile = false, onOpenStudio, onOpenReview 
                 {items.length === 0 ? (
                     <p className="rounded border border-dashed p-3 text-xs text-muted-foreground">No episodes in lane.</p>
                 ) : items.map((item) => (
-                    <RailCard key={item.id} item={item} lane={column.key} onOpenStudio={onOpenStudio} />
+                    <RailCard key={item.id} item={item} lane={column.key} onOpenStudio={onOpenStudio} onRequestArchive={onRequestArchive} />
                 ))}
                 {column.count > items.length && (
                     <p className="rounded border border-dashed p-2 text-center text-xs text-muted-foreground">
@@ -1232,36 +1238,24 @@ function RailLane({ column, filters, mobile = false, onOpenStudio, onOpenReview 
     );
 }
 
-function RailActions({ item, lane, onOpenStudio }: { item: MediaAtomizationPipelineItem; lane?: string; onOpenStudio: (id: string) => void }) {
-    const queryClient = useQueryClient();
+function RailActions({ item, lane, onOpenStudio, onRequestArchive }: { item: MediaAtomizationPipelineItem; lane?: string; onOpenStudio: (id: string) => void; onRequestArchive: (target: ArchiveDialogTarget) => void }) {
     const retry = useAtomizeMediaParent();
     const transcript = useTriggerStt();
     const acquisition = useRequestMediaAcquisition();
     const hold = useHoldMediaAcquisition();
-    const [archiving, setArchiving] = useState(false);
     const actions = item.allowed_actions ?? [];
     const isPublished = lane === 'published' || item.lane === 'published' || item.disposition === 'published';
     const isAwaitingDownload = lane === 'awaiting_download' || item.lane === 'awaiting_download';
     const canArchive = actions.includes('archive') || isPublished || isAwaitingDownload;
-    const pending = retry.isPending || transcript.isPending || acquisition.isPending || hold.isPending || archiving;
-    const archiveItem = async () => {
-        if (archiving) return;
-        const confirmMessage = isPublished
-            ? 'Archive this published episode so it leaves the active workflow board and Pods feed?'
-            : 'Archive this episode so it leaves the active workflow board?';
-        if (!window.confirm(confirmMessage)) return;
-        setArchiving(true);
-        try {
-            await cmsClient.post('/admin/content/bulk-status', { ids: [item.id], to_status: 'ARCHIVED' });
-            queryClient.invalidateQueries({ queryKey: ['media-atomization'] });
-            queryClient.invalidateQueries({ queryKey: ['media-journey'] });
-            queryClient.invalidateQueries({ queryKey: ['content'] });
-            toast({ title: 'Episode archived', variant: 'success' });
-        } catch (cause) {
-            toast({ title: 'Archive failed', description: cause instanceof Error ? cause.message : 'Unable to archive episode', variant: 'destructive' });
-        } finally {
-            setArchiving(false);
-        }
+    const pending = retry.isPending || transcript.isPending || acquisition.isPending || hold.isPending;
+    const archiveItem = () => {
+        onRequestArchive({
+            ids: [item.id],
+            title: item.title ?? 'Archive episode',
+            subtitle: isPublished
+                ? 'Removes this episode from the active board and Pods feed, with the option to free its R2 storage.'
+                : 'Moves this episode off the active workflow board, with the option to free any R2 storage.',
+        });
     };
     return (
         <div className="mt-2.5 flex flex-wrap items-center justify-between gap-1.5 border-t border-border/60 pt-2">
@@ -1301,7 +1295,7 @@ function RailActions({ item, lane, onOpenStudio }: { item: MediaAtomizationPipel
                 )}
                 {canArchive && (
                     <Button size="sm" variant="outline" className="h-6 px-2 text-[11px]" disabled={pending} onClick={archiveItem}>
-                        {archiving ? <Loader2 className="mr-1 h-3 w-3 animate-spin" /> : <Archive className="mr-1 h-3 w-3" />}
+                        <Archive className="mr-1 h-3 w-3" />
                         Archive
                     </Button>
                 )}
@@ -1318,7 +1312,7 @@ function RailActions({ item, lane, onOpenStudio }: { item: MediaAtomizationPipel
     );
 }
 
-function RailCard({ item, lane, onOpenStudio }: { item: MediaAtomizationPipelineItem; lane: string; onOpenStudio: (id: string) => void }) {
+function RailCard({ item, lane, onOpenStudio, onRequestArchive }: { item: MediaAtomizationPipelineItem; lane: string; onOpenStudio: (id: string) => void; onRequestArchive: (target: ArchiveDialogTarget) => void }) {
     const error = item.latest_error;
     const showStats = item.child_count > 0 || ['planning', 'embedding', 'review', 'published'].includes(lane);
     const isPublished = lane === 'published' || item.lane === 'published' || item.disposition === 'published';
@@ -1416,7 +1410,7 @@ function RailCard({ item, lane, onOpenStudio }: { item: MediaAtomizationPipeline
                     </p>
                 )}
             </button>
-            <RailActions item={item} lane={lane} onOpenStudio={onOpenStudio} />
+            <RailActions item={item} lane={lane} onOpenStudio={onOpenStudio} onRequestArchive={onRequestArchive} />
         </article>
     );
 }

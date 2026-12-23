@@ -22,6 +22,7 @@ export function episodePolicyRows(data: MediaJourney, locale: JourneyLocale) {
         { key: 'publication', label: text('High-confidence auto-publication', 'النشر التلقائي عند ثقة عالية'), value: flag(policy?.auto_publish_high_confidence), origin: resolved },
         { key: 'video', label: text('Preserve video', 'الحفاظ على الفيديو'), value: flag(policy?.preserve_video), origin: resolved },
         { key: 'sponsor', label: text('Remove sponsor segments', 'إزالة المقاطع الإعلانية'), value: flag(policy?.remove_sponsor_segments), origin: resolved },
+        { key: 'keep_parent_media', label: text('Keep full episode copy', 'الاحتفاظ بنسخة الحلقة الكاملة'), value: flag(policy?.keep_parent_media_after_atomization), origin: resolved },
         { key: 'confidence', label: text('Confidence threshold', 'حد الثقة'), value: policy?.high_confidence_threshold == null ? unknown : String(policy.high_confidence_threshold), origin: resolved },
         { key: 'chapters', label: text('Maximum chapters', 'الحد الأقصى للفصول'), value: policy?.max_chapters_per_parent == null ? unknown : String(policy.max_chapters_per_parent), origin: resolved },
     ];

@@ -110,6 +110,7 @@ export interface MediaAtomizationPolicy {
     preferred_playback_rendition: string;
     fallback_playback_rendition: string;
     audio_only_allowed: boolean;
+    keep_parent_media_after_atomization?: boolean;
 }
 
 export type MediaAtomizationPolicyPatch = Partial<MediaAtomizationPolicy>;
