@@ -8,7 +8,7 @@ export type StatusFilter = 'all' | 'active' | 'disabled';
 export type TypeFilter = 'all' | SourceType;
 export type CategoryFilter = 'all' | SourceCategory;
 export type HealthFilter = 'all' | SourceHealth;
-export type SortField = 'name' | 'type' | 'last_fetched_at' | 'fetch_interval_minutes';
+export type SortField = 'name' | 'type' | 'last_fetched_at' | 'fetch_interval_minutes' | 'items';
 export type SortDir = 'asc' | 'desc';
 
 export interface ListQueryState {
@@ -38,6 +38,7 @@ const DEFAULTS: ListQueryState = {
 const VALID_CATEGORIES: ReadonlyArray<CategoryFilter> = ['all', 'news', 'media'];
 const VALID_HEALTH: ReadonlyArray<HealthFilter> = [
     'all',
+    'active',
     'healthy',
     'stale',
     'never_run',
@@ -62,6 +63,7 @@ const VALID_SORT_FIELDS: ReadonlyArray<SortField> = [
     'type',
     'last_fetched_at',
     'fetch_interval_minutes',
+    'items',
 ];
 
 const MANAGED_KEYS = ['page', 'q', 'status', 'type', 'category', 'health', 'sort', 'dir'] as const;

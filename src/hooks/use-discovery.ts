@@ -19,6 +19,7 @@ import {
     getAuthorities,
     importYouTubeFeed,
     importYouTubeLinks,
+    browseYouTube,
     getMediaSourcesContext,
 } from '@/lib/api/cms/discovery';
 import type { CreateProfileRequest, UpdateProfileRequest, DiscoveryConfig } from '@/types/platform/discovery';
@@ -89,9 +90,12 @@ export function useImportYouTubeFeed() {
         onSuccess: (r) => {
             invalidate();
             const n = r.imported ?? 0;
+            const skipped = r.skipped ?? 0;
             toast({
-                title: n > 0 ? `Imported ${n} channel${n === 1 ? '' : 's'}` : 'Nothing to import',
-                description: n > 0 ? 'Review them below and approve the ones you want.' : 'No channels were found in the pasted payload.',
+                title: n > 0 ? `Queued ${n} channel${n === 1 ? '' : 's'} for review` : 'Nothing new to import',
+                description: n > 0
+                    ? (skipped > 0 ? `${skipped} already live or previously queued.` : 'Open Finding to review and approve.')
+                    : 'No new channels were found in the submitted payload.',
                 variant: n > 0 ? 'success' : 'destructive',
             });
         },
@@ -106,13 +110,24 @@ export function useImportYouTubeLinks() {
         onSuccess: (r) => {
             invalidate();
             const n = r.imported ?? 0;
+            const skipped = r.skipped ?? 0;
             toast({
-                title: n > 0 ? `Imported ${n} channel${n === 1 ? '' : 's'}` : 'Nothing to import',
-                description: n > 0 ? 'Review them below and approve the ones you want.' : 'None of those links resolved to a channel.',
+                title: n > 0 ? `Queued ${n} channel${n === 1 ? '' : 's'} for review` : 'Nothing new to import',
+                description: n > 0
+                    ? (skipped > 0 ? `${skipped} already live or previously queued.` : 'Open Finding to review and approve.')
+                    : 'None of those links resolved to a channel.',
                 variant: n > 0 ? 'success' : 'destructive',
             });
         },
         onError: (e) => toast({ title: 'Import failed', description: String(e), variant: 'destructive' }),
+    });
+}
+
+export function useBrowseYouTube() {
+    return useMutation({
+        mutationFn: (params: { surface: 'podcasts' | 'trending'; hl: string; gl: string; limit?: number }) =>
+            browseYouTube(params),
+        onError: (e) => toast({ title: 'YouTube pull failed', description: String(e), variant: 'destructive' }),
     });
 }
 
@@ -209,7 +224,7 @@ export function useSuggestProfiles() {
 export function useSuggestions(profileId?: string, status: string = 'PENDING', category?: string) {
     return useQuery({
         queryKey: discoveryKeys.suggestions(profileId, status, category),
-        queryFn: () => listSuggestions({ profile_id: profileId, status, category, limit: 100 }),
+        queryFn: () => listSuggestions({ profile_id: profileId, status, category, limit: 200 }),
         staleTime: CACHE_CONFIG.lists.staleTime,
         gcTime: CACHE_CONFIG.lists.gcTime,
         refetchInterval: 30_000,

@@ -246,6 +246,7 @@ export type MediaSourceHandoffStatus =
     | 'first_fetch_queued'
     | 'waiting_for_items'
     | 'producing'
+    | 'paused'
     | 'needs_attention';
 
 export interface MediaSourceApprovalHandoff {

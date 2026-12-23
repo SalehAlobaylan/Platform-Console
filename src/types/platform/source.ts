@@ -21,6 +21,10 @@ export interface ContentSource {
     resolved_media_acquisition_mode?: MediaAcquisitionMode;
     is_active: boolean;
     fetch_interval_minutes: number;
+    next_due_at?: string;
+    failure_streak?: number;
+    intake_circuit_until?: string;
+    source_config_version?: number;
     last_fetched_at?: string;
     last_claimed_at?: string;
     last_attempted_at?: string;

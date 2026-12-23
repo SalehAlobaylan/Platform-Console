@@ -27,6 +27,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { toast } from '@/components/ui/toast';
 import { sourceKeys } from '@/hooks/use-sources';
+import { discoveryKeys } from '@/hooks/use-discovery';
 import { runSource, updateSource } from '@/lib/api/cms/sources';
 import type { ContentSource } from '@/types/platform/source';
 
@@ -68,7 +69,10 @@ export function SourceActionMenu({
     const queryClient = useQueryClient();
     const [busy, setBusy] = useState(false);
 
-    const invalidate = () => queryClient.invalidateQueries({ queryKey: sourceKeys.all });
+    const invalidate = () => {
+        queryClient.invalidateQueries({ queryKey: sourceKeys.all });
+        queryClient.invalidateQueries({ queryKey: [...discoveryKeys.all, 'media-sources-context'] });
+    };
 
     const run = async (fn: () => Promise<unknown>, ok: string) => {
         setBusy(true);

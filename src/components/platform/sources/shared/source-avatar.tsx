@@ -31,7 +31,7 @@ export function SourceAvatar({ source, className, ring = false }: SourceAvatarPr
     return (
         <span
             className={cn(
-                'inline-flex shrink-0 items-center justify-center overflow-hidden rounded-lg bg-gold/15 font-semibold text-gold',
+                'inline-flex shrink-0 items-center justify-center overflow-hidden rounded-lg bg-cyan-500/15 font-semibold text-cyan-700 dark:text-cyan-300',
                 ringClass,
                 className
             )}

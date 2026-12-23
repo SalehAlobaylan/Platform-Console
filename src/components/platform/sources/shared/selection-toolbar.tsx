@@ -53,7 +53,7 @@ export function SelectionToolbar({
     const pct = progress && progress.total > 0 ? (progress.completed / progress.total) * 100 : 0;
 
     return (
-        <div className="sticky top-2 z-20 overflow-hidden rounded-xl border border-gold/40 bg-background/95 shadow-lg backdrop-blur">
+        <div className="sticky top-2 z-20 overflow-hidden rounded-xl border border-cyan-500/40 bg-background/95 shadow-lg backdrop-blur">
             <div className="flex flex-wrap items-center gap-3 p-2.5">
                 {/* Selection chip */}
                 <div className="flex items-center gap-2">
@@ -66,7 +66,7 @@ export function SelectionToolbar({
                     >
                         <X className="h-4 w-4" />
                     </button>
-                    <span className="rounded-full bg-gold/15 px-2.5 py-0.5 text-sm font-semibold text-gold">
+                    <span className="rounded-full bg-cyan-500/15 px-2.5 py-0.5 text-sm font-semibold text-cyan-700 dark:text-cyan-300">
                         {count} selected
                     </span>
                     {progress && busy && (
@@ -106,7 +106,7 @@ export function SelectionToolbar({
             {busy && (
                 <div className="h-0.5 w-full bg-muted">
                     <div
-                        className="h-full bg-gold transition-all"
+                        className="h-full bg-cyan-500 transition-all"
                         style={{ width: `${pct}%` }}
                     />
                 </div>

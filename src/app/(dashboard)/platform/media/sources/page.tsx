@@ -5,15 +5,17 @@ import Link from '@/lib/console-link';
 import { usePathname, useRouter, useSearchParams } from '@/lib/navigation';
 import {
     AlertCircle,
-    AudioLines,
+    AlertTriangle,
     Check,
     ExternalLink,
     FileSearch,
     Film,
     Gauge,
     Loader2,
-    PanelRightOpen,
+    Play,
     Plus,
+    Power,
+    PowerOff,
     Radar,
     RefreshCw,
     Settings2,
@@ -27,19 +29,23 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
+import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { MediaFindingPage, MediaSettings, YouTubeImportPanel } from '@/components/platform/media/finding/media-finding-page';
+import { MediaFindingPage, MediaPolicyPostureStrip, MediaSettings, YouTubeImportPanel } from '@/components/platform/media/finding/media-finding-page';
+import { MediaDiagnosticsPanel } from '@/components/platform/media/sources/media-diagnostics-panel';
 import { MediaOutputChart } from '@/components/platform/media/sources/media-output-chart';
 import { MediaSourcesSummary } from '@/components/platform/media/sources/media-sources-summary';
 import { PodsPipelineControl } from '@/components/platform/media/pods-pipeline-control';
 import { MediaAcquisitionSettingsCard } from '@/components/platform/media/media-acquisition-settings-card';
 import { MediaSourcesManager } from '@/components/platform/sources/manage/media-sources-manager';
 import { useAllSources, useSourceStats, sourceKeys } from '@/hooks/use-sources';
-import { useApproveSuggestion, useMediaSourcesContext, useRejectSuggestion } from '@/hooks/use-discovery';
+import { useApproveSuggestion, useMediaSourcesContext, useRejectSuggestion, discoveryKeys } from '@/hooks/use-discovery';
+import { runSource, updateSource } from '@/lib/api/cms/sources';
+import { toast } from '@/components/ui/toast';
 import { isMediaSource } from '@/lib/sources/media';
 import { cn } from '@/lib/utils';
 import { formatNumber } from '@/lib/utils/format';
+import type { ContentSource } from '@/types/platform/source';
 import type {
     MediaSourcesContext,
     MediaSourceApprovalHandoff,
@@ -135,7 +141,7 @@ export default function MediaSourcesPage() {
         <div className="space-y-5">
             <div className="flex flex-wrap items-start justify-between gap-4">
                 <div className="max-w-3xl">
-                    <span className="brand-overline text-gold">Pods supply</span>
+                    <span className="brand-overline text-cyan-600 dark:text-cyan-400">Pods supply</span>
                     <h1 className="text-3xl font-bold tracking-tight">Media Sources</h1>
                     <p className="text-sm text-muted-foreground">
                         Discover audio-first channels, approve candidates, and manage the live source roster feeding Pods.
@@ -169,7 +175,7 @@ export default function MediaSourcesPage() {
                 </div>
             </div>
 
-            <PodsPipelineControl />
+            <PodsPipelineControl compact />
 
             {context.isError && !context.data ? (
                 <Card>
@@ -183,78 +189,94 @@ export default function MediaSourcesPage() {
                     </CardContent>
                 </Card>
             ) : (
-                <>
-                    <SourceSignalSpine context={context.data} isLoading={context.isLoading} lastUpdated={lastUpdated} />
-                    <ApprovalHandoffStrip approvals={context.data?.recent_approvals ?? []} />
+                <Tabs value={tab} onValueChange={(value) => setTab(value as MediaSourcesTab)} className="space-y-4">
+                    <TabsList className="flex h-auto flex-wrap justify-start">
+                        <TabsTrigger value="overview" className="gap-1.5"><Gauge className="h-3.5 w-3.5" />Overview</TabsTrigger>
+                        <TabsTrigger value="finding" className="gap-1.5"><Radar className="h-3.5 w-3.5" />Finding</TabsTrigger>
+                        <TabsTrigger value="sources" className="gap-1.5"><Video className="h-3.5 w-3.5" />Sources</TabsTrigger>
+                        <TabsTrigger value="import" className="gap-1.5"><Upload className="h-3.5 w-3.5" />Import</TabsTrigger>
+                        <TabsTrigger value="policy" className="gap-1.5"><Settings2 className="h-3.5 w-3.5" />Policy</TabsTrigger>
+                        <TabsTrigger value="diagnostics" className="gap-1.5"><SlidersHorizontal className="h-3.5 w-3.5" />Diagnostics</TabsTrigger>
+                    </TabsList>
 
-                    <Tabs value={tab} onValueChange={(value) => setTab(value as MediaSourcesTab)} className="space-y-4">
-                        <TabsList className="flex h-auto flex-wrap justify-start">
-                            <TabsTrigger value="overview" className="gap-1.5"><Gauge className="h-3.5 w-3.5" />Overview</TabsTrigger>
-                            <TabsTrigger value="finding" className="gap-1.5"><Radar className="h-3.5 w-3.5" />Finding</TabsTrigger>
-                            <TabsTrigger value="sources" className="gap-1.5"><Video className="h-3.5 w-3.5" />Sources</TabsTrigger>
-                            <TabsTrigger value="import" className="gap-1.5"><Upload className="h-3.5 w-3.5" />Import</TabsTrigger>
-                            <TabsTrigger value="policy" className="gap-1.5"><Settings2 className="h-3.5 w-3.5" />Policy</TabsTrigger>
-                            <TabsTrigger value="diagnostics" className="gap-1.5"><SlidersHorizontal className="h-3.5 w-3.5" />Diagnostics</TabsTrigger>
-                        </TabsList>
+                    <TabsContent value="overview" className="space-y-5">
+                        <SourceSignalSpine context={context.data} isLoading={context.isLoading} lastUpdated={lastUpdated} />
+                        <ApprovalHandoffStrip
+                            approvals={context.data?.recent_approvals ?? []}
+                            onSelectSource={selectSource}
+                        />
+                        <div className="grid gap-5 lg:grid-cols-[1.6fr_1fr]">
+                            <MediaSourcesSummary sources={sources} isLoading={fleet.isLoading} />
+                            <MediaOutputChart stats={stats.data ?? context.data?.source_stats} isLoading={stats.isLoading && !context.data} />
+                        </div>
+                    </TabsContent>
 
-                        <TabsContent value="overview" className="space-y-5">
-                            <div className="grid gap-5 lg:grid-cols-[1.6fr_1fr]">
-                                <MediaSourcesSummary sources={sources} isLoading={fleet.isLoading} />
-                                <MediaOutputChart stats={stats.data ?? context.data?.source_stats} isLoading={stats.isLoading && !context.data} />
-                            </div>
-                            <SourceSupplyMap context={context.data} />
-                        </TabsContent>
+                    <TabsContent value="finding" className="space-y-5">
+                        <MediaFindingPage
+                            embedded
+                            relationships={context.data?.suggestion_relationships}
+                        />
+                    </TabsContent>
 
-                        <TabsContent value="finding" className="space-y-5">
-                            <MediaFindingPage
-                                embedded
-                                relationships={context.data?.suggestion_relationships}
-                                intelligence={<SourceIntelligencePanel context={context.data} />}
-                            />
-                        </TabsContent>
+                    <TabsContent value="sources" className="space-y-5">
+                        <MediaSourcesManager
+                            sources={sources}
+                            outputByName={outputByName}
+                            isLoading={fleet.isLoading}
+                            onBusyChange={setBulkBusy}
+                            refetch={fleet.refetch}
+                            returnTo={RETURN_TO}
+                            selectedSourceId={selectedSource}
+                            onSelectSource={selectSource}
+                            sourceContextById={sourceContextById}
+                            profileNameById={profileNameById}
+                            hideAddButton
+                        />
+                    </TabsContent>
 
-                        <TabsContent value="sources" className="space-y-5">
-                            <div className="grid gap-5 lg:grid-cols-[1.6fr_1fr]">
-                                <MediaSourcesSummary sources={sources} isLoading={fleet.isLoading} />
-                                <MediaOutputChart stats={stats.data ?? context.data?.source_stats} isLoading={stats.isLoading && !context.data} />
-                            </div>
-                            <MediaSourcesManager
-                                sources={sources}
-                                outputByName={outputByName}
-                                isLoading={fleet.isLoading}
-                                onBusyChange={setBulkBusy}
-                                refetch={fleet.refetch}
-                                returnTo={RETURN_TO}
-                                selectedSourceId={selectedSource}
-                                onSelectSource={selectSource}
-                                sourceContextById={sourceContextById}
-                                profileNameById={profileNameById}
-                            />
-                        </TabsContent>
+                    <TabsContent value="import" className="max-w-4xl">
+                        <YouTubeImportPanel
+                            profiles={context.data?.profiles ?? []}
+                            defaultProfileId={selectedProfile ?? context.data?.profiles[0]?.id ?? ''}
+                            existingSources={context.data?.sources}
+                            onDone={() => setTab('finding')}
+                        />
+                    </TabsContent>
 
-                        <TabsContent value="import" className="max-w-4xl">
-                            <YouTubeImportPanel
-                                profiles={context.data?.profiles ?? []}
-                                defaultProfileId={selectedProfile ?? context.data?.profiles[0]?.id ?? ''}
-                                onDone={() => setTab('finding')}
-                            />
-                        </TabsContent>
+                    <TabsContent value="policy" keepMounted hidden={tab !== 'policy'} className="space-y-5 data-[hidden]:hidden">
+                        <MediaPolicyPostureStrip config={context.data?.config} />
+                        <MediaAcquisitionSettingsCard />
+                        {context.data?.config ? (
+                            <MediaSettings config={context.data.config} />
+                        ) : (
+                            <Card><CardContent className="py-10 text-sm text-muted-foreground">Loading discovery policy…</CardContent></Card>
+                        )}
+                    </TabsContent>
 
-                        <TabsContent value="policy" keepMounted hidden={tab !== 'policy'} className="space-y-5 data-[hidden]:hidden">
-                            <MediaAcquisitionSettingsCard />
-                            {context.data?.config ? (
-                                <MediaSettings config={context.data.config} />
-                            ) : (
-                                <Card><CardContent className="py-10 text-sm text-muted-foreground">Loading discovery policy…</CardContent></Card>
-                            )}
-                        </TabsContent>
-
-                        <TabsContent value="diagnostics" className="grid gap-5 lg:grid-cols-[1fr_1fr]">
-                            <DiagnosticsPanel context={context.data} isLoading={context.isLoading} />
-                        </TabsContent>
-                    </Tabs>
-                </>
+                    <TabsContent value="diagnostics">
+                        <MediaDiagnosticsPanel
+                            context={context.data}
+                            sources={sources}
+                            stats={stats.data}
+                            isLoading={context.isLoading}
+                            onSelectSource={selectSource}
+                            onOpenTab={(next) => setTab(next)}
+                        />
+                    </TabsContent>
+                </Tabs>
             )}
+
+            <SourceIntelligencePanel
+                context={context.data}
+                liveSource={selectedSource ? sources.find((s) => s.id === selectedSource) : undefined}
+                open={Boolean(selectedSuggestion || selectedSource)}
+                onClose={() => {
+                    const params = new URLSearchParams(searchParams);
+                    params.delete('suggestion');
+                    params.delete('source');
+                    router.replace(`${pathname}${params.toString() ? `?${params}` : ''}`, { scroll: false });
+                }}
+            />
         </div>
     );
 }
@@ -269,36 +291,69 @@ function SourceSignalSpine({
     lastUpdated: Date | null;
 }) {
     const r = context?.rollups;
-    const max = Math.max(r?.pending ?? 0, r?.active ?? 0, r?.healthy ?? 0, r?.stale ?? 0, 1);
+    const pending = r?.pending ?? 0;
+    const approved = r?.active ?? 0;
+    const needsAttention = (r?.stale ?? 0) + (r?.never_run ?? 0) + (r?.failed ?? 0);
+    const nonAudioFirst = r?.non_audio_first ?? 0;
+    const noTranscript = r?.no_transcript ?? 0;
+    const audioFitRisk = nonAudioFirst + noTranscript;
+    const max = Math.max(pending, approved, needsAttention, audioFitRisk, 1);
+
+    const interestCount = context?.profiles.length ?? 0;
     const rows = [
-        { label: 'Pending', value: r?.pending ?? 0, color: 'bg-[#13B5C8]', hint: `${r?.imported ?? 0} imported` },
-        { label: 'Approved roster', value: r?.active ?? 0, color: 'bg-[#DAA428]', hint: `${r?.healthy ?? 0} healthy` },
-        { label: 'Needs attention', value: (r?.stale ?? 0) + (r?.never_run ?? 0) + (r?.failed ?? 0), color: 'bg-[#EF4444]', hint: `${r?.failed ?? 0} failing` },
-        { label: 'Audio fit risk', value: (r?.non_audio_first ?? 0) + (r?.no_transcript ?? 0), color: 'bg-[#11100D] dark:bg-[#FCFCFB]', hint: `${r?.needs_trimming ?? 0} need trims` },
+        {
+            label: 'Pending candidates',
+            value: pending,
+            color: 'bg-cyan-500',
+            hint: `${formatNumber(r?.imported ?? 0)} imported · ${formatNumber(interestCount)} interests`,
+        },
+        {
+            label: 'Approved roster',
+            value: approved,
+            color: 'bg-emerald-500',
+            hint: `${formatNumber(r?.healthy ?? 0)} healthy`,
+        },
+        {
+            label: 'Needs attention',
+            value: needsAttention,
+            color: 'bg-rose-500',
+            hint: `${formatNumber(r?.failed ?? 0)} failing · ${formatNumber((r?.stale ?? 0) + (r?.never_run ?? 0))} stale`,
+        },
+        {
+            label: 'Audio fit risk',
+            value: audioFitRisk,
+            color: 'bg-amber-500',
+            hint: `${formatNumber(nonAudioFirst)} non-audio · ${formatNumber(noTranscript)} no transcript${(r?.needs_trimming ?? 0) > 0 ? ` · ${formatNumber(r?.needs_trimming ?? 0)} trims` : ''}`,
+        },
     ];
 
     return (
-        <Card className="overflow-hidden border-[#11100D]/15 dark:border-[#FCFCFB]/15">
+        <Card className="overflow-hidden border-border/80">
             <CardContent className="grid gap-4 p-4 lg:grid-cols-[220px_1fr_auto] lg:items-center">
                 <div>
-                    <p className="brand-overline text-gold">Source signal spine</p>
+                    <p className="brand-overline text-cyan-600 dark:text-cyan-400">Source signal spine</p>
                     <p className="mt-1 text-sm text-muted-foreground">
                         Discovery candidates, approved channels, and production health in one line of sight.
                     </p>
                 </div>
                 <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-                    {rows.map((row) => (
-                        <div key={row.label} className="space-y-1.5">
-                            <div className="flex items-center justify-between gap-2 text-xs">
-                                <span className="font-medium">{row.label}</span>
-                                <span className="font-mono tabular-nums">{isLoading && !context ? '…' : formatNumber(row.value)}</span>
+                    {rows.map((row) => {
+                        const pct = row.value > 0 ? Math.min(100, Math.max(4, (row.value / max) * 100)) : 0;
+                        return (
+                            <div key={row.label} className="space-y-1.5">
+                                <div className="flex items-center justify-between gap-2 text-xs">
+                                    <span className="font-medium">{row.label}</span>
+                                    <span className="font-mono tabular-nums">{isLoading && !context ? '…' : formatNumber(row.value)}</span>
+                                </div>
+                                <div className="h-2 overflow-hidden rounded-full bg-muted">
+                                    {pct > 0 && (
+                                        <div className={cn('h-full rounded-full transition-all', row.color)} style={{ width: `${pct}%` }} />
+                                    )}
+                                </div>
+                                <p className="text-[11px] text-muted-foreground">{row.hint}</p>
                             </div>
-                            <div className="h-2 overflow-hidden rounded-full bg-muted">
-                                <div className={cn('h-full rounded-full', row.color)} style={{ width: `${Math.max(4, (row.value / max) * 100)}%` }} />
-                            </div>
-                            <p className="text-[11px] text-muted-foreground">{row.hint}</p>
-                        </div>
-                    ))}
+                        );
+                    })}
                 </div>
                 <div className="text-xs text-muted-foreground lg:text-right">
                     <Badge variant={context ? 'success' : 'secondary'}>{context ? 'Live snapshot' : 'Loading'}</Badge>
@@ -309,77 +364,108 @@ function SourceSignalSpine({
     );
 }
 
-function SourceSupplyMap({ context }: { context?: MediaSourcesContext }) {
-    const r = context?.rollups;
-    const facts = [
-        { label: 'Interests', value: context?.profiles.length ?? 0, icon: Radar },
-        { label: 'Pending candidates', value: r?.pending ?? 0, icon: AudioLines },
-        { label: 'Approved sources', value: r?.active ?? 0, icon: Check },
-        { label: 'Stale or never run', value: (r?.stale ?? 0) + (r?.never_run ?? 0), icon: AlertCircle },
-    ];
-    return (
-        <Card>
-            <CardHeader>
-                <CardTitle className="text-base">Signal map</CardTitle>
-                <p className="text-xs text-muted-foreground">The route from discovery intent to live Pods supply.</p>
-            </CardHeader>
-            <CardContent className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-                {facts.map(({ label, value, icon: Icon }) => (
-                    <div key={label} className="rounded-md border p-3">
-                        <div className="flex items-center justify-between">
-                            <Icon className="h-4 w-4 text-gold" />
-                            <span className="font-mono text-lg tabular-nums">{formatNumber(value)}</span>
-                        </div>
-                        <p className="mt-2 text-xs text-muted-foreground">{label}</p>
-                    </div>
-                ))}
-            </CardContent>
-        </Card>
-    );
+const LIFECYCLE_STEPS = [
+    { key: 'approved', label: 'Approved' },
+    { key: 'first_fetch_queued', label: 'First fetch queued' },
+    { key: 'waiting_for_items', label: 'Waiting for items' },
+    { key: 'producing', label: 'Producing' },
+] as const;
+
+function handoffBadge(status: MediaSourceApprovalHandoff['status']): {
+    label: string;
+    variant: 'success' | 'destructive' | 'secondary' | 'info';
+} {
+    switch (status) {
+        case 'producing':
+            return { label: 'Producing', variant: 'success' };
+        case 'paused':
+            return { label: 'Paused', variant: 'secondary' };
+        case 'needs_attention':
+            return { label: 'Needs attention', variant: 'destructive' };
+        case 'waiting_for_items':
+            return { label: 'Waiting for items', variant: 'info' };
+        case 'first_fetch_queued':
+            return { label: 'Fetch queued', variant: 'info' };
+        default:
+            return { label: 'Approved', variant: 'secondary' };
+    }
 }
 
-function ApprovalHandoffStrip({ approvals }: { approvals: MediaSourceApprovalHandoff[] }) {
+function handoffProgressCount(approval: MediaSourceApprovalHandoff): number {
+    switch (approval.status) {
+        case 'producing':
+            return 4;
+        case 'waiting_for_items':
+            return 3;
+        case 'first_fetch_queued':
+            return 2;
+        case 'paused':
+        case 'needs_attention':
+            return approval.items_count > 0 ? 4 : 2;
+        default:
+            return 1;
+    }
+}
+
+function ApprovalHandoffStrip({
+    approvals,
+    onSelectSource,
+}: {
+    approvals: MediaSourceApprovalHandoff[];
+    onSelectSource: (id: string) => void;
+}) {
     if (approvals.length === 0) return null;
-    const steps: { key: MediaSourceApprovalHandoff['status']; label: string }[] = [
-        { key: 'approved', label: 'Approved' },
-        { key: 'first_fetch_queued', label: 'First fetch queued' },
-        { key: 'waiting_for_items', label: 'Waiting for first items' },
-        { key: 'producing', label: 'Producing' },
-        { key: 'needs_attention', label: 'Needs attention' },
-    ];
     const newest = approvals.slice(0, 4);
 
     return (
-        <Card className="border-[#13B5C8]/25">
+        <Card className="border-cyan-500/20">
             <CardContent className="grid gap-4 p-4 xl:grid-cols-[220px_1fr]">
                 <div>
-                    <p className="brand-overline text-gold">Approval handoff</p>
+                    <p className="brand-overline text-cyan-600 dark:text-cyan-400">Approval handoff</p>
                     <p className="mt-1 text-sm text-muted-foreground">Recently approved candidates stay visible while they become producing sources.</p>
                 </div>
                 <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
                     {newest.map((approval) => {
-                        const activeIndex = steps.findIndex((step) => step.key === approval.status);
-                        return (
-                            <div key={approval.suggestion_id} className="rounded-md border p-3">
+                        const badge = handoffBadge(approval.status);
+                        const filledSteps = handoffProgressCount(approval);
+                        const clickable = Boolean(approval.source_id);
+                        const barColor =
+                            approval.status === 'needs_attention'
+                                ? 'bg-rose-500'
+                                : approval.status === 'paused'
+                                  ? 'bg-muted-foreground/45'
+                                  : approval.status === 'producing'
+                                    ? 'bg-emerald-500'
+                                    : 'bg-cyan-500';
+
+                        const content = (
+                            <>
                                 <div className="flex items-start justify-between gap-2">
                                     <div className="min-w-0">
-                                        <p className="truncate text-sm font-medium" dir="auto">{approval.source_name}</p>
-                                        <p className="text-[11px] text-muted-foreground">
-                                            {approval.profile_name ? `from ${approval.profile_name}` : 'from discovery'}
+                                        <p className="truncate text-sm font-medium" dir="auto">
+                                            <bdi dir="auto">{approval.source_name}</bdi>
+                                        </p>
+                                        <p className="truncate text-[11px] text-muted-foreground">
+                                            {approval.profile_name ? (
+                                                <>
+                                                    Profile · <bdi dir="auto">{approval.profile_name}</bdi>
+                                                </>
+                                            ) : (
+                                                'Discovery'
+                                            )}
                                         </p>
                                     </div>
-                                    <Badge variant={approval.status === 'needs_attention' ? 'destructive' : approval.status === 'producing' ? 'success' : 'secondary'}>
-                                        {steps[activeIndex]?.label ?? 'Approved'}
+                                    <Badge variant={badge.variant} className="shrink-0">
+                                        {badge.label}
                                     </Badge>
                                 </div>
-                                <div className="mt-3 grid grid-cols-5 gap-1">
-                                    {steps.map((step, index) => (
+                                <div className="mt-3 grid grid-cols-4 gap-1">
+                                    {LIFECYCLE_STEPS.map((step, index) => (
                                         <span
                                             key={step.key}
                                             className={cn(
                                                 'h-1.5 rounded-full',
-                                                index <= activeIndex ? 'bg-[#13B5C8]' : 'bg-muted',
-                                                approval.status === 'needs_attention' && index === activeIndex && 'bg-[#EF4444]',
+                                                index < filledSteps ? barColor : 'bg-muted',
                                             )}
                                             title={step.label}
                                         />
@@ -388,6 +474,26 @@ function ApprovalHandoffStrip({ approvals }: { approvals: MediaSourceApprovalHan
                                 <p className="mt-2 text-[11px] text-muted-foreground">
                                     {formatNumber(approval.items_count)} items · {formatNumber(approval.failed)} failed
                                 </p>
+                            </>
+                        );
+
+                        if (clickable && approval.source_id) {
+                            const sourceId = approval.source_id;
+                            return (
+                                <button
+                                    key={approval.suggestion_id}
+                                    type="button"
+                                    onClick={() => onSelectSource(sourceId)}
+                                    className="rounded-md border p-3 text-left transition-colors hover:border-cyan-500/50 hover:bg-muted/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500/50"
+                                >
+                                    {content}
+                                </button>
+                            );
+                        }
+
+                        return (
+                            <div key={approval.suggestion_id} className="rounded-md border p-3">
+                                {content}
                             </div>
                         );
                     })}
@@ -465,35 +571,37 @@ function formatDuration(seconds?: number) {
     return rem ? `${hours}h ${rem}m` : `${hours}h`;
 }
 
-function SourceIntelligencePanel({ context }: { context?: MediaSourcesContext }) {
-    const suggestion = context?.selected_suggestion;
-    const source = context?.selected_source;
-    const profile = context?.selected_profile;
-    const hasSelection = Boolean(suggestion || source || profile);
-    const renderContent = () => <SourceIntelligenceContent context={context} />;
+function SourceIntelligencePanel({
+    context,
+    liveSource,
+    open,
+    onClose,
+}: {
+    context?: MediaSourcesContext;
+    liveSource?: ContentSource;
+    open: boolean;
+    onClose: () => void;
+}) {
+    if (!open && !context?.selected_suggestion && !context?.selected_source) return null;
+    const title = context?.selected_suggestion ? 'Candidate details' : context?.selected_source ? 'Source details' : 'Details';
 
     return (
-        <>
-            <Card className="hidden h-fit border-[#13B5C8]/25 lg:block">
-                {renderContent()}
-            </Card>
-            <Sheet>
-                <SheetTrigger render={<Button variant="outline" className="w-full justify-start gap-2 lg:hidden" disabled={!hasSelection}>
-                        <PanelRightOpen className="h-4 w-4" />
-                        {hasSelection ? 'Open selection details' : 'Select an interest or candidate'}
-                    </Button>} />
-                <SheetContent side="bottom" className="max-h-[85vh] overflow-y-auto">
-                    <SheetHeader>
-                        <SheetTitle>Selection details</SheetTitle>
-                    </SheetHeader>
-                    <div className="pt-4">{renderContent()}</div>
-                </SheetContent>
-            </Sheet>
-        </>
+        <Sheet open={open} onOpenChange={(next) => { if (!next) onClose(); }}>
+            <SheetContent side="right" className="w-full overflow-y-auto sm:max-w-lg">
+                <SheetHeader>
+                    <SheetTitle>{title}</SheetTitle>
+                </SheetHeader>
+                <div className="pt-4">
+                    <SourceIntelligenceContent context={context} liveSource={liveSource} />
+                </div>
+            </SheetContent>
+        </Sheet>
     );
 }
 
-function SourceIntelligenceContent({ context }: { context?: MediaSourcesContext }) {
+function SourceIntelligenceContent({ context, liveSource }: { context?: MediaSourcesContext; liveSource?: ContentSource }) {
+    const queryClient = useQueryClient();
+    const [sourceBusy, setSourceBusy] = useState<'run' | 'toggle' | null>(null);
     const suggestion = context?.selected_suggestion;
     const source = context?.selected_source;
     const profile = context?.selected_profile;
@@ -523,32 +631,70 @@ function SourceIntelligenceContent({ context }: { context?: MediaSourcesContext 
     const panelCopy = suggestion
         ? 'Relationship, evidence, and approval preview for the selected candidate.'
         : source
-          ? 'Production health and recent output for the selected source.'
+          ? 'Production health, circuit state, and recent output for the selected source.'
           : profile
             ? 'Discovery scope and run limits for the selected interest.'
             : 'Pick an interest or candidate to show its evidence here.';
 
+    const invalidateSources = () => {
+        queryClient.invalidateQueries({ queryKey: sourceKeys.all });
+        queryClient.invalidateQueries({ queryKey: [...discoveryKeys.all, 'media-sources-context'] });
+    };
+
+    const handleSourceRun = async () => {
+        if (!source || !source.is_active) return;
+        setSourceBusy('run');
+        try {
+            await runSource(source.id);
+            invalidateSources();
+            toast({ title: 'Ingestion queued', variant: 'success' });
+        } catch (e) {
+            toast({ title: 'Failed to run', description: e instanceof Error ? e.message : undefined, variant: 'destructive' });
+        } finally {
+            setSourceBusy(null);
+        }
+    };
+
+    const handleToggleActive = async () => {
+        if (!source) return;
+        setSourceBusy('toggle');
+        try {
+            await updateSource(source.id, { is_active: !source.is_active });
+            invalidateSources();
+            toast({ title: source.is_active ? 'Source disabled' : 'Source enabled', variant: 'success' });
+        } catch (e) {
+            toast({ title: 'Update failed', description: e instanceof Error ? e.message : undefined, variant: 'destructive' });
+        } finally {
+            setSourceBusy(null);
+        }
+    };
+
+    const failureStreak = liveSource?.failure_streak ?? 0;
+    const circuitUntil = liveSource?.intake_circuit_until ? new Date(liveSource.intake_circuit_until) : null;
+    const circuitOpen = Boolean(circuitUntil && circuitUntil.getTime() > Date.now());
+    const nextDue = liveSource?.next_due_at ? new Date(liveSource.next_due_at) : null;
+
     return (
         <>
-            <CardHeader className="space-y-2">
+            <CardHeader className="space-y-2 px-0 pt-0">
                 <div className="flex items-center gap-2">
-                    <span className="h-2 w-2 rounded-full bg-[#13B5C8]" />
+                    <span className="h-2 w-2 rounded-full bg-cyan-500" />
                     <CardTitle className="text-base">{panelTitle}</CardTitle>
                 </div>
                 <p className="text-xs text-muted-foreground">{panelCopy}</p>
             </CardHeader>
-            <CardContent className="space-y-5">
+            <CardContent className="space-y-5 px-0">
                 {!suggestion && !source && !profile && (
                     <div className="rounded-md border border-dashed p-4 text-sm text-muted-foreground">
                         The detail bench follows your selection from the interests list and candidate cards.
                     </div>
                 )}
-                {profile && (
+                {profile && !source && !suggestion && (
                     <div className="space-y-1">
                         <p className="text-xs font-medium uppercase text-muted-foreground">Interest</p>
-                        <p className="font-semibold" dir="auto">{profile.name}</p>
+                        <p className="font-semibold" dir="auto"><bdi dir="auto">{profile.name}</bdi></p>
                         <p className="text-xs text-muted-foreground">{profile.keywords.join(', ') || 'No keywords'}</p>
-                        <div className="grid grid-cols-2 gap-2 pt-2 text-xs lg:grid-cols-1">
+                        <div className="grid grid-cols-2 gap-2 pt-2 text-xs">
                             <span className="rounded-md border p-2"><b className="block font-mono">{profile.max_suggestions_per_run}</b>max/run</span>
                             <span className="rounded-md border p-2"><b className="block font-mono">{profile.languages.length || 'all'}</b>languages</span>
                         </div>
@@ -558,7 +704,7 @@ function SourceIntelligenceContent({ context }: { context?: MediaSourcesContext 
                     <div className="space-y-4">
                         <div>
                             <p className="text-xs font-medium uppercase text-muted-foreground">Candidate</p>
-                            <p className="font-semibold" dir="auto">{suggestion.health?.bio || suggestion.name}</p>
+                            <p className="font-semibold" dir="auto"><bdi dir="auto">{suggestion.health?.bio || suggestion.name}</bdi></p>
                             <p className="truncate text-xs text-muted-foreground" dir="ltr">{suggestion.feed_url}</p>
                         </div>
                         <div className="flex flex-wrap gap-2">
@@ -570,10 +716,10 @@ function SourceIntelligenceContent({ context }: { context?: MediaSourcesContext 
                             {suggestion.health?.audio_first === true && <Badge variant="success">audio-first</Badge>}
                             {suggestion.evidence?.caption_state && <Badge variant="outline">{suggestion.evidence.caption_state.replace('_', ' ')}</Badge>}
                         </div>
-                        <div className="rounded-md border border-[#13B5C8]/30 bg-[#13B5C8]/5 p-3 text-sm">
+                        <div className="rounded-md border border-cyan-500/30 bg-cyan-500/5 p-3 text-sm">
                             <div className="flex flex-wrap items-center gap-2">
                                 <Badge variant={relation.variant}>{relation.label}</Badge>
-                                {relationship?.matched_source_name && <span className="font-medium">Matched to {relationship.matched_source_name}</span>}
+                                {relationship?.matched_source_name && <span className="font-medium">Matched to <bdi dir="auto">{relationship.matched_source_name}</bdi></span>}
                             </div>
                             <div className="mt-2 flex flex-wrap gap-1.5">
                                 {(relationship?.reasons?.length ? relationship.reasons : ['new_candidate']).map((reason) => (
@@ -590,7 +736,7 @@ function SourceIntelligenceContent({ context }: { context?: MediaSourcesContext 
                         </div>
                         <div className="space-y-3 rounded-md border p-3">
                             <p className="text-xs font-medium uppercase text-muted-foreground">Why this source?</p>
-                            <div className="grid grid-cols-2 gap-2 text-xs lg:grid-cols-1">
+                            <div className="grid grid-cols-2 gap-2 text-xs">
                                 <span className="rounded-md bg-muted/60 p-2">
                                     <b className="block text-foreground">{matchedKeywords.length ? matchedKeywords.join(', ') : 'No exact keyword hit'}</b>
                                     matched keywords
@@ -633,7 +779,7 @@ function SourceIntelligenceContent({ context }: { context?: MediaSourcesContext 
                                 </p>
                                 <ul className="space-y-1 text-xs text-muted-foreground">
                                     {suggestion.sample_items.slice(0, 3).map((item, index) => (
-                                        <li key={`${item.title}-${index}`} className="truncate" dir="auto">{item.title}</li>
+                                        <li key={`${item.title}-${index}`} className="truncate" dir="auto"><bdi dir="auto">{item.title}</bdi></li>
                                     ))}
                                 </ul>
                             </div>
@@ -641,7 +787,7 @@ function SourceIntelligenceContent({ context }: { context?: MediaSourcesContext 
                         {context?.approval_preview && (
                             <div className="space-y-2 rounded-md border p-3">
                                 <p className="text-xs font-medium uppercase text-muted-foreground">Approval preview</p>
-                                <div className="grid grid-cols-2 gap-2 text-xs lg:grid-cols-1">
+                                <div className="grid grid-cols-2 gap-2 text-xs">
                                     <span><b className="block text-foreground">{context.approval_preview.source_type}</b>type</span>
                                     <span><b className="block text-foreground">{context.approval_preview.attached_profile_name ?? 'None'}</b>interest</span>
                                     <span><b className="block text-foreground">{context.approval_preview.initial_episode_cap || 'All'}</b>episode cap</span>
@@ -676,24 +822,112 @@ function SourceIntelligenceContent({ context }: { context?: MediaSourcesContext 
                 )}
                 {source && (
                     <div className="space-y-4">
-                        <p className="text-xs font-medium uppercase text-muted-foreground">Live source</p>
                         <div>
-                            <p className="font-semibold" dir="auto">{source.name}</p>
-                            <div className="mt-1 flex flex-wrap gap-2">
-                                <Badge variant={source.is_active ? 'success' : 'secondary'}>{source.is_active ? 'active' : 'disabled'}</Badge>
+                            <p className="text-xs font-medium uppercase text-muted-foreground">Live source</p>
+                            <p className="mt-0.5 text-base font-semibold" dir="auto"><bdi dir="auto">{source.name}</bdi></p>
+                            <div className="mt-1.5 flex flex-wrap gap-1.5">
+                                <Badge variant={source.is_active ? 'success' : 'secondary'}>{source.is_active ? 'Active' : 'Disabled'}</Badge>
                                 <Badge variant="outline">{source.type}</Badge>
-                                {source.discovery_profile_id && <Badge variant="secondary">from discovery{profileName ? ` · ${profileName}` : ''}</Badge>}
+                                {source.discovery_profile_id && (
+                                    <Badge variant="secondary">
+                                        Discovery{profileName ? <> · <bdi dir="auto">{profileName}</bdi></> : ''}
+                                    </Badge>
+                                )}
+                                {liveSource?.resolved_media_acquisition_mode && (
+                                    <Badge variant="outline" className="font-normal">
+                                        {liveSource.resolved_media_acquisition_mode === 'manual' ? 'Manual download' : 'Auto download'}
+                                    </Badge>
+                                )}
                             </div>
                         </div>
-                        <div className="grid grid-cols-3 gap-2 text-center text-xs lg:grid-cols-1">
-                            <span className="rounded-md border p-2"><b className="block font-mono">{formatNumber(source.items_count)}</b>items</span>
-                            <span className="rounded-md border p-2"><b className="block font-mono">{formatNumber(source.ready)}</b>ready</span>
-                            <span className="rounded-md border p-2"><b className="block font-mono">{formatNumber(source.failed)}</b>failed</span>
+
+                        {(circuitOpen || failureStreak > 0) && (
+                            <div className="flex flex-wrap items-center gap-2 rounded-md border border-rose-500/30 bg-rose-500/5 p-2.5 text-xs">
+                                <AlertTriangle className="h-4 w-4 shrink-0 text-rose-600 dark:text-rose-400" />
+                                <div className="space-y-0.5">
+                                    {circuitOpen && circuitUntil && (
+                                        <p className="font-medium text-rose-700 dark:text-rose-300">
+                                            Intake circuit open until {circuitUntil.toLocaleString()}
+                                        </p>
+                                    )}
+                                    {failureStreak > 0 && (
+                                        <p className="text-muted-foreground">
+                                            Consecutive failed runs: <span className="font-mono text-foreground">{failureStreak}</span>
+                                        </p>
+                                    )}
+                                </div>
+                            </div>
+                        )}
+
+                        <div className="grid grid-cols-3 gap-2 text-center text-xs">
+                            <span className="rounded-md border p-2.5">
+                                <b className="block font-mono text-sm tabular-nums">{formatNumber(source.items_count)}</b>
+                                <span className="text-muted-foreground">items</span>
+                            </span>
+                            <span className="rounded-md border p-2.5">
+                                <b className="block font-mono text-sm tabular-nums text-emerald-700 dark:text-emerald-400">{formatNumber(source.ready)}</b>
+                                <span className="text-muted-foreground">ready</span>
+                            </span>
+                            <span className="rounded-md border p-2.5">
+                                <b className={cn('block font-mono text-sm tabular-nums', source.failed > 0 && 'text-rose-600 dark:text-rose-400')}>{formatNumber(source.failed)}</b>
+                                <span className="text-muted-foreground">failed</span>
+                            </span>
                         </div>
-                        <div className="grid grid-cols-2 gap-2 text-xs lg:grid-cols-1">
-                            <span className="rounded-md border p-2"><b className="block">{source.last_fetched_at ? new Date(source.last_fetched_at).toLocaleString() : 'Never'}</b>last fetch</span>
-                            <span className="rounded-md border p-2"><b className="block">{source.fetch_interval_minutes}m</b>cadence</span>
+
+                        <div className="grid grid-cols-2 gap-2 text-xs">
+                            <span className="rounded-md border p-2.5">
+                                <b className="block text-foreground">{source.last_fetched_at ? new Date(source.last_fetched_at).toLocaleString() : 'Never'}</b>
+                                <span className="text-muted-foreground">last fetch</span>
+                            </span>
+                            <span className="rounded-md border p-2.5">
+                                <b className="block text-foreground">
+                                    Every {source.fetch_interval_minutes}m
+                                    {nextDue && source.is_active ? ` · due ${nextDue.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : ''}
+                                </b>
+                                <span className="text-muted-foreground">cadence</span>
+                            </span>
                         </div>
+
+                        <div className="flex flex-wrap gap-2">
+                            {source.is_active ? (
+                                <Button
+                                    size="sm"
+                                    onClick={() => void handleSourceRun()}
+                                    disabled={sourceBusy !== null || Boolean(liveSource?.active_run)}
+                                >
+                                    {sourceBusy === 'run' || liveSource?.active_run ? (
+                                        <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                                    ) : (
+                                        <Play className="mr-1.5 h-3.5 w-3.5" />
+                                    )}
+                                    {liveSource?.active_run ? 'Running' : 'Run now'}
+                                </Button>
+                            ) : null}
+                            <Button
+                                size="sm"
+                                variant={source.is_active ? 'outline' : 'default'}
+                                onClick={() => void handleToggleActive()}
+                                disabled={sourceBusy !== null}
+                            >
+                                {sourceBusy === 'toggle' ? (
+                                    <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                                ) : source.is_active ? (
+                                    <PowerOff className="mr-1.5 h-3.5 w-3.5" />
+                                ) : (
+                                    <Power className="mr-1.5 h-3.5 w-3.5" />
+                                )}
+                                {source.is_active ? 'Disable' : 'Enable'}
+                            </Button>
+                            <Button size="sm" variant="outline" render={<Link href={`/platform/sources/${source.id}?from=${encodeURIComponent('/platform/media/sources')}`}>
+                                    Edit source
+                                </Link>} />
+                            {source.feed_url && (
+                                <Button size="sm" variant="ghost" render={<a href={source.feed_url} target="_blank" rel="noreferrer">
+                                        <ExternalLink className="mr-1.5 h-3.5 w-3.5" /> Open feed
+                                    </a>} />
+                            )}
+                        </div>
+
                         <div className="space-y-2 rounded-md border p-3">
                             <p className="text-xs font-medium uppercase text-muted-foreground">Recent output</p>
                             {sourceRecentItems.length ? (
@@ -701,7 +935,7 @@ function SourceIntelligenceContent({ context }: { context?: MediaSourcesContext 
                                     {sourceRecentItems.map((item) => (
                                         <div key={item.id} className="rounded-md bg-muted/50 p-2">
                                             <div className="flex items-start justify-between gap-2">
-                                                <p className="line-clamp-2 text-xs font-medium" dir="auto">{item.title || 'Untitled media item'}</p>
+                                                <p className="line-clamp-2 text-xs font-medium" dir="auto"><bdi dir="auto">{item.title || 'Untitled media item'}</bdi></p>
                                                 <Badge variant={item.status === 'READY' ? 'success' : item.status === 'FAILED' ? 'destructive' : 'secondary'}>
                                                     {item.status.toLowerCase()}
                                                 </Badge>
@@ -722,16 +956,6 @@ function SourceIntelligenceContent({ context }: { context?: MediaSourcesContext 
                                 </p>
                             )}
                         </div>
-                        <div className="flex gap-2">
-                            <Button size="sm" variant="outline" render={<Link href={`/platform/sources/${source.id}?from=${encodeURIComponent('/platform/media/sources')}`}>
-                                    Edit source
-                                </Link>} />
-                            {source.feed_url && (
-                                <Button size="sm" variant="ghost" render={<a href={source.feed_url} target="_blank" rel="noreferrer">
-                                        <ExternalLink className="mr-1.5 h-4 w-4" /> Open feed
-                                    </a>} />
-                            )}
-                        </div>
                     </div>
                 )}
             </CardContent>
@@ -739,50 +963,4 @@ function SourceIntelligenceContent({ context }: { context?: MediaSourcesContext 
     );
 }
 
-function DiagnosticsPanel({ context, isLoading }: { context?: MediaSourcesContext; isLoading: boolean }) {
-    const stats = context?.source_stats;
-    return (
-        <Card>
-            <CardHeader>
-                <CardTitle className="text-base">Diagnostics</CardTitle>
-                <p className="text-xs text-muted-foreground">Schema readiness, health buckets, and attention sources.</p>
-            </CardHeader>
-            <CardContent className="space-y-4">
-                {isLoading && !context ? (
-                    <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                        <Loader2 className="h-4 w-4 animate-spin" /> Loading diagnostics…
-                    </div>
-                ) : (
-                    <>
-                        <div className="flex flex-wrap gap-2">
-                            {Object.entries(context?.schema_status ?? {}).map(([key, ok]) => (
-                                <Badge key={key} variant={ok ? 'success' : 'destructive'}>{key}</Badge>
-                            ))}
-                        </div>
-                        <div className="grid gap-2 sm:grid-cols-2">
-                            {Object.entries(stats?.by_health ?? {}).map(([key, value]) => (
-                                <div key={key} className="flex items-center justify-between rounded-md border px-3 py-2 text-sm">
-                                    <span className="capitalize text-muted-foreground">{key.replace('_', ' ')}</span>
-                                    <span className="font-mono tabular-nums">{formatNumber(value)}</span>
-                                </div>
-                            ))}
-                        </div>
-                        <div className="space-y-2">
-                            <p className="text-xs font-medium uppercase text-muted-foreground">Attention queue</p>
-                            {(stats?.recent_failures ?? []).length === 0 ? (
-                                <p className="rounded-md border border-dashed p-3 text-sm text-muted-foreground">No stale media sources in the current snapshot.</p>
-                            ) : (
-                                stats?.recent_failures.map((source) => (
-                                    <div key={source.id} className="flex items-center justify-between rounded-md border px-3 py-2 text-sm">
-                                        <span className="truncate" dir="auto">{source.name}</span>
-                                        <Badge variant="warning">{source.health.replace('_', ' ')}</Badge>
-                                    </div>
-                                ))
-                            )}
-                        </div>
-                    </>
-                )}
-            </CardContent>
-        </Card>
-    );
-}
+

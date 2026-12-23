@@ -7,19 +7,21 @@ import { usePathname, useRouter, useSearchParams } from '@/lib/navigation';
 import {
     Plus, Play, Trash2, Loader2, Radar, Check, X, Youtube, Podcast,
     Captions, Scissors, Settings2, Radio, Eye, AudioLines, Upload,
-    ChevronDown, TrendingDown,
+    ChevronDown, TrendingDown, Search, MoreHorizontal, ExternalLink,
+    ArrowUpDown, AlertTriangle,
 } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent } from '@/components/ui/card';
 import {
+    Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
+} from '@/components/ui/dialog';
+import {
     DropdownMenu, DropdownMenuTrigger, DropdownMenuContent,
     DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator,
 } from '@/components/ui/dropdown-menu';
-import { Switch } from '@/components/ui/switch';
 import { Input } from '@/components/ui/input';
-import { toast } from '@/components/ui/toast';
 import { cn } from '@/lib/utils';
 import { ROUTES } from '@/lib/constants/routes';
 import {
@@ -33,14 +35,15 @@ import {
     useBulkApprove,
     useBulkReject,
     useDiscoveryConfig,
-    useUpdateDiscoveryConfig,
     useBuildGraph,
-    useImportYouTubeFeed,
-    useImportYouTubeLinks,
 } from '@/hooks/use-discovery';
 import type { DiscoveryProfile, SourceSuggestion, DiscoveryConfig, SuggestionRelationship } from '@/types/platform/discovery';
 import { NORMALIZATION_MODE_LABELS, type NormalizationMode } from '@/types/platform/source';
 import { ProfileDialog } from '@/components/platform/news/finding/profile-dialog';
+import { YouTubeImportPanel } from './youtube-import-panel';
+import { MediaDiscoveryPolicyPanel, MediaPolicyPostureStrip } from './media-policy-panel';
+
+export { YouTubeImportPanel, MediaPolicyPostureStrip };
 
 const ALL = '__all__';
 
@@ -73,8 +76,33 @@ function relationshipMeta(relationship?: SuggestionRelationship): {
     return { label: 'Similar source', variant: 'warning' };
 }
 
-function MediaSuggestionCard({ suggestion, relationship, onApprove, onReject, onSelect, selected, busy }: {
+/**
+ * Composite candidate fit score (0..1) blending calibrated topic relevance
+ * with channel authority, podcast intent, and audio-first fit so legacy raw
+ * cosine scores (~0.20..0.40) and newly calibrated scores rank cleanly.
+ */
+function compositeFitScore(s: SourceSuggestion): number {
+    const rawRel = s.relevance_score;
+    const conf = s.confidence ?? 0.35;
+    const topicFit =
+        rawRel !== undefined && rawRel !== null
+            ? rawRel <= 0.48
+                ? Math.min(0.95, Math.max(0.1, ((rawRel - 0.14) / 0.42) * 0.77 + 0.15))
+                : Math.min(0.98, Math.max(0.05, rawRel))
+            : conf;
+    const subs = s.evidence?.subscribers ?? s.health?.subscribers ?? 0;
+    const authorityBonus = subs >= 1000 ? Math.min(0.12, Math.log10(subs / 100) * 0.03) : 0;
+    const podcastBonus = s.type === 'PODCAST' || s.health?.is_podcast ? 0.08 : 0;
+    const audioAdj = s.health?.audio_first === true ? 0.05 : s.health?.audio_first === false ? -0.1 : 0;
+    return Math.max(0.05, Math.min(0.99, topicFit * 0.78 + conf * 0.22 + authorityBonus + podcastBonus + audioAdj));
+}
+
+type FindingFilter = 'all' | 'audio_first' | 'podcasts' | 'high_fit' | 'duplicates';
+type FindingSort = 'best_match' | 'subscribers' | 'breakout';
+
+function MediaSuggestionCard({ suggestion, profileName, relationship, onApprove, onReject, onSelect, selected, busy }: {
     suggestion: SourceSuggestion;
+    profileName?: string;
     relationship?: SuggestionRelationship;
     onApprove: (normalizationMode?: NormalizationMode) => void;
     onReject: () => void;
@@ -108,43 +136,65 @@ function MediaSuggestionCard({ suggestion, relationship, onApprove, onReject, on
     const breakoutRatio = suggestion.breakout_ratio ?? suggestion.health?.breakout_ratio;
     const audioFirst = suggestion.type === 'YOUTUBE' ? suggestion.health?.audio_first : undefined;
     const category = suggestion.health?.category;
-    const score = suggestion.relevance_score ?? suggestion.confidence;
-    const topSignals = [
-        subs > 0 ? `${formatSubscribers(subs)} subscribers` : null,
-        suggestion.health?.episode_count ? `${suggestion.health.episode_count} episodes` : null,
+    const score = compositeFitScore(suggestion);
+    const scorePct = Math.round(score * 100);
+    const scoreTone =
+        scorePct >= 70
+            ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/30'
+            : scorePct >= 45
+              ? 'bg-cyan-500/15 text-cyan-600 dark:text-cyan-400 border-cyan-500/30'
+              : 'bg-muted text-muted-foreground border-border';
+
+    const metadataParts = [
+        subs > 0 ? `${formatSubscribers(subs)} subs` : null,
+        suggestion.health?.episode_count
+            ? `${suggestion.health.episode_count} ${suggestion.health.episode_count === 1 ? 'episode' : 'episodes'}`
+            : null,
         caption?.label,
-        ev?.cocitation_count ? `${ev.cocitation_count} source links` : null,
-    ].filter(Boolean).slice(0, 3);
+        ev?.cocitation_count
+            ? `${ev.cocitation_count} ${ev.cocitation_count === 1 ? 'source link' : 'source links'}`
+            : null,
+    ].filter(Boolean) as string[];
 
     return (
         <Card
             className={cn(
                 'flex flex-col overflow-hidden transition-colors',
-                onSelect && 'cursor-pointer hover:border-gold/70 hover:bg-muted/20',
-                selected && 'border-gold bg-gold/5 shadow-sm',
+                onSelect && 'cursor-pointer hover:border-cyan-500/50 hover:bg-muted/20',
+                selected && 'border-cyan-500/70 bg-cyan-500/5 shadow-sm',
             )}
             onClick={onSelect}
         >
-            <CardContent className="flex flex-1 flex-col gap-4 p-5">
-                <div className="flex items-start gap-4">
+            <CardContent className="flex flex-1 flex-col gap-3.5 p-4">
+                <div className="flex items-start gap-3">
                     {suggestion.image_url ? (
-                        <img src={suggestion.image_url} alt="" className="h-12 w-12 shrink-0 rounded-full object-cover" />
+                        <img src={suggestion.image_url} alt="" className="h-11 w-11 shrink-0 rounded-full object-cover" />
                     ) : (
-                        <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-muted">
+                        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-muted">
                             <Icon className="h-5 w-5 text-muted-foreground" />
                         </div>
                     )}
-                    <div className="min-w-0 flex-1 space-y-2">
-                        <div className="min-w-0">
-                            <div className="flex items-start justify-between gap-3">
-                                <p className="min-w-0 truncate font-semibold leading-5" dir="auto">{name}</p>
-                                {score !== undefined && score !== null && (
-                                    <span className="shrink-0 rounded-md bg-muted px-2 py-1 font-mono text-[11px] tabular-nums text-muted-foreground">
-                                        {(score * 100).toFixed(0)}%
-                                    </span>
+                    <div className="min-w-0 flex-1 space-y-1.5">
+                        <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0">
+                                <p className="truncate font-semibold leading-5" dir="auto">
+                                    <bdi dir="auto">{name}</bdi>
+                                </p>
+                                {profileName && (
+                                    <p className="mt-0.5 truncate text-[11px] text-muted-foreground">
+                                        Interest · <bdi dir="auto">{profileName}</bdi>
+                                    </p>
                                 )}
                             </div>
-                            <p className="mt-1 truncate text-xs text-muted-foreground" dir="ltr">{suggestion.feed_url}</p>
+                            <span
+                                className={cn(
+                                    'shrink-0 rounded-md border px-2 py-0.5 font-mono text-[11px] font-medium tabular-nums',
+                                    scoreTone,
+                                )}
+                                title={`Composite fit ${scorePct}%${suggestion.relevance_score != null ? ` (raw topic cosine ${(suggestion.relevance_score * 100).toFixed(0)}%)` : ''}`}
+                            >
+                                {scorePct}%
+                            </span>
                         </div>
                         <div className="flex flex-wrap items-center gap-1.5">
                             <Badge variant="outline" className="gap-1">
@@ -162,7 +212,7 @@ function MediaSuggestionCard({ suggestion, relationship, onApprove, onReject, on
                             )}
                             {audioFirst === false && (
                                 <Badge variant="warning" className="gap-1">
-                                    <Eye className="h-3 w-3" /> Visual{category ? ` · ${category}` : ''}
+                                    <Eye className="h-3 w-3" /> {category || 'Visual'}
                                 </Badge>
                             )}
                             {audioFirst === true && (
@@ -177,7 +227,7 @@ function MediaSuggestionCard({ suggestion, relationship, onApprove, onReject, on
                             )}
                             {notAcquirable && (
                                 <Badge variant="destructive" className="gap-1">
-                                    Not acquirable (no RSS/YT)
+                                    Not acquirable
                                 </Badge>
                             )}
                             {typeof outlierHitRate === 'number' && typeof outlierSampleSize === 'number' && outlierSampleSize >= 5 && (
@@ -199,22 +249,23 @@ function MediaSuggestionCard({ suggestion, relationship, onApprove, onReject, on
                     </div>
                 </div>
 
-                <div className="grid gap-2 text-xs sm:grid-cols-3">
-                    {topSignals.length ? topSignals.map((signal) => (
-                        <span key={signal} className="rounded-md border bg-background px-2.5 py-2 text-muted-foreground">
-                            {signal}
-                        </span>
-                    )) : (
-                        <span className="rounded-md border border-dashed px-2.5 py-2 text-muted-foreground sm:col-span-3">
-                            Evidence will appear after enrichment runs.
-                        </span>
-                    )}
-                </div>
+                {metadataParts.length > 0 && (
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+                        {metadataParts.map((part, idx) => (
+                            <span key={part} className="inline-flex items-center gap-2">
+                                {idx > 0 && <span aria-hidden="true" className="text-border">·</span>}
+                                <span className="font-mono text-[11px] tabular-nums">{part}</span>
+                            </span>
+                        ))}
+                    </div>
+                )}
 
                 {sample.length > 0 && (
-                    <ul className="space-y-1.5 border-l-2 border-gold/40 pl-3">
+                    <ul className="space-y-1 border-l-2 border-cyan-500/35 pl-3">
                         {sample.slice(0, 2).map((it, i) => (
-                            <li key={i} className="truncate text-sm text-muted-foreground" dir="auto" title={it.title}>{it.title}</li>
+                            <li key={i} className="truncate text-xs text-muted-foreground" dir="auto" title={it.title}>
+                                <bdi dir="auto">{it.title}</bdi>
+                            </li>
                         ))}
                     </ul>
                 )}
@@ -239,20 +290,29 @@ function MediaSuggestionCard({ suggestion, relationship, onApprove, onReject, on
                     </label>
                 )}
 
-                <div className="mt-auto flex flex-wrap items-center gap-2 border-t pt-4" onClick={(e) => e.stopPropagation()}>
+                <div className="mt-auto flex items-center gap-2 border-t pt-3" onClick={(e) => e.stopPropagation()}>
                     {relationship?.matched_source_id && approveBlocked ? (
-                        <Button size="sm" className="min-w-32 flex-1" render={<Link href={`/platform/media/sources?tab=sources&source=${relationship.matched_source_id}`}>
+                        <Button size="sm" variant="outline" className="min-w-28 flex-1" render={<Link href={`/platform/media/sources?tab=sources&source=${relationship.matched_source_id}`}>
                                 Open source
                             </Link>} />
                     ) : (
-                        <Button size="sm" className="min-w-32 flex-1" onClick={() => onApprove(isShortForm ? normalizationMode : undefined)} disabled={busy || approveBlocked}>
-                            <Check className="mr-1 h-4 w-4" /> {approveLabel}
+                        <Button
+                            size="sm"
+                            variant="outline"
+                            className="min-w-28 flex-1 border-emerald-500/40 bg-emerald-500/10 text-emerald-700 hover:bg-emerald-500/20 hover:text-emerald-700 dark:text-emerald-300 dark:hover:text-emerald-200"
+                            onClick={() => onApprove(isShortForm ? normalizationMode : undefined)}
+                            disabled={busy || approveBlocked}
+                        >
+                            <Check className="mr-1 h-3.5 w-3.5" /> {approveLabel}
                         </Button>
                     )}
-                    <a href={suggestion.feed_url} target="_blank" rel="noreferrer">
-                        <Button size="sm" variant="outline">Open</Button>
+                    <a href={suggestion.feed_url} target="_blank" rel="noreferrer" title="Open channel in new tab">
+                        <Button size="sm" variant="ghost" className="gap-1 text-muted-foreground hover:text-foreground">
+                            <ExternalLink className="h-3.5 w-3.5" />
+                            Open
+                        </Button>
                     </a>
-                    <Button size="sm" variant="ghost" onClick={onReject} disabled={busy} title="Dismiss">
+                    <Button size="sm" variant="ghost" className="text-muted-foreground hover:text-destructive" onClick={onReject} disabled={busy} title="Dismiss candidate" aria-label="Dismiss candidate">
                         <X className="h-4 w-4" />
                     </Button>
                 </div>
@@ -262,115 +322,7 @@ function MediaSuggestionCard({ suggestion, relationship, onApprove, onReject, on
 }
 
 export function MediaSettings({ config }: { config: DiscoveryConfig }) {
-    const update = useUpdateDiscoveryConfig();
-    const set = (patch: Partial<DiscoveryConfig>) => update.mutate({ ...config, ...patch });
-    const rows: { key: keyof DiscoveryConfig; label: string; hint: string }[] = [
-        { key: 'intelligence_enabled', label: 'Source graph', hint: 'Master switch for relation-based discovery' },
-        { key: 'youtube_discovery_enabled', label: 'YouTube (InnerTube)', hint: 'Watch-next channel graph — no API quota' },
-        { key: 'podcast_discovery_enabled', label: 'Podcasts (iTunes/RSS)', hint: 'Topical adjacency + show-notes' },
-        { key: 'youtube_related_enabled', label: 'YouTube featured', hint: 'Owner-curated featured channels (probe first)' },
-        { key: 'apple_related_enabled', label: 'Apple “also subscribed”', hint: 'Co-listen graph (probe first)' },
-        { key: 'spotify_discovery_enabled', label: 'Spotify podcasts', hint: 'Discover Spotify shows and resolve RSS feeds via iTunes' },
-        { key: 'short_form_bridge_enabled', label: 'Short-form podcast bridge', hint: 'Resolve viral TikTok/Reels podcast clips to parent YouTube/RSS shows' },
-        { key: 'reddit_discovery_enabled', label: 'Reddit graph', hint: 'Mine Arabic subreddit citations into PageRank authority' },
-        { key: 'automation_enabled', label: 'Scheduled sweeps', hint: 'Run discovery automatically on a cadence' },
-    ];
-    return (
-        <Card>
-            <CardContent className="grid gap-3 p-4 sm:grid-cols-2">
-                {rows.map((r) => (
-                    <label key={r.key} className="flex items-center justify-between gap-3 rounded-md border p-3">
-                        <div className="min-w-0">
-                            <p className="text-sm font-medium">{r.label}</p>
-                            <p className="text-xs text-muted-foreground">{r.hint}</p>
-                        </div>
-                        <Switch
-                            checked={Boolean(config[r.key])}
-                            onCheckedChange={(v) => set({ [r.key]: v } as Partial<DiscoveryConfig>)}
-                        />
-                    </label>
-                ))}
-                {/* Storage guard — cap how much a newly-approved source pulls. */}
-                <label className="flex items-center justify-between gap-3 rounded-md border p-3 sm:col-span-2">
-                    <div className="min-w-0">
-                        <p className="text-sm font-medium">Episodes pulled on approve</p>
-                        <p className="text-xs text-muted-foreground">
-                            When you approve a source, only the N most-recent episodes/videos are
-                            ingested — protects storage from deep back-catalogs. 0 = pull everything.
-                        </p>
-                    </div>
-                    <Input
-                        type="number"
-                        min={0}
-                        defaultValue={config.media_initial_max_episodes ?? 5}
-                        onBlur={(e) => {
-                            const v = Math.max(0, Math.floor(Number(e.target.value)));
-                            if (v !== config.media_initial_max_episodes) set({ media_initial_max_episodes: v });
-                        }}
-                        className="h-9 w-20"
-                    />
-                </label>
-                {/* Plan 02 hybrid outlier initial backfill strategy */}
-                <label className="flex items-center justify-between gap-3 rounded-md border p-3 sm:col-span-2">
-                    <div className="min-w-0">
-                        <p className="text-sm font-medium">Initial backfill strategy</p>
-                        <p className="text-xs text-muted-foreground">
-                            Hybrid selects the 2 newest + top 3 channel-outlier episodes (≥ {config.outlier_min_multiplier ?? 2}× median) inside the max-episodes cap.
-                        </p>
-                    </div>
-                    <select
-                        className="h-9 rounded-md border border-input bg-background px-2.5 text-xs"
-                        value={config.media_initial_backfill_strategy ?? 'newest_only'}
-                        onChange={(e) =>
-                            set({
-                                media_initial_backfill_strategy:
-                                    e.target.value === 'hybrid_outlier' ? 'hybrid_outlier' : 'newest_only',
-                            })
-                        }
-                    >
-                        <option value="newest_only">Newest only</option>
-                        <option value="hybrid_outlier">Hybrid (newest + top outliers)</option>
-                    </select>
-                </label>
-                <label className="flex items-center justify-between gap-3 rounded-md border p-3">
-                    <div className="min-w-0">
-                        <p className="text-sm font-medium">Graph outlier weight</p>
-                        <p className="text-xs text-muted-foreground">Weight for channel outlier momentum in graph promotion (0..1)</p>
-                    </div>
-                    <Input
-                        type="number"
-                        min={0}
-                        max={1}
-                        step={0.05}
-                        defaultValue={config.weight_outlier ?? 0}
-                        onBlur={(e) => {
-                            const v = Math.max(0, Math.min(1, Number(e.target.value) || 0));
-                            if (v !== config.weight_outlier) set({ weight_outlier: v });
-                        }}
-                        className="h-9 w-20"
-                    />
-                </label>
-                <label className="flex items-center justify-between gap-3 rounded-md border p-3">
-                    <div className="min-w-0">
-                        <p className="text-sm font-medium">Outlier multiplier floor</p>
-                        <p className="text-xs text-muted-foreground">Minimum views ÷ channel median to qualify as an outlier</p>
-                    </div>
-                    <Input
-                        type="number"
-                        min={1}
-                        max={20}
-                        step={0.5}
-                        defaultValue={config.outlier_min_multiplier ?? 2}
-                        onBlur={(e) => {
-                            const v = Math.max(1, Number(e.target.value) || 2);
-                            if (v !== config.outlier_min_multiplier) set({ outlier_min_multiplier: v });
-                        }}
-                        className="h-9 w-20"
-                    />
-                </label>
-            </CardContent>
-        </Card>
-    );
+    return <MediaDiscoveryPolicyPanel config={config} />;
 }
 
 function ClearItem({ icon: Icon, label, ids, onPick, destructive }: {
@@ -393,124 +345,7 @@ function ClearItem({ icon: Icon, label, ids, onPick, destructive }: {
     );
 }
 
-export function YouTubeImportPanel({ profiles, defaultProfileId, onDone }: {
-    profiles: DiscoveryProfile[];
-    defaultProfileId: string;
-    onDone: () => void;
-}) {
-    // Links is the primary path (two taps off the Share button); JSON paste is the
-    // advanced fallback (the personalized home-feed dump) kept for power users.
-    const [mode, setMode] = useState<'links' | 'json'>('links');
-    const [links, setLinks] = useState('');
-    const [raw, setRaw] = useState('');
-    const [profileId, setProfileId] = useState(defaultProfileId);
-    const importLinks = useImportYouTubeLinks();
-    const importFeed = useImportYouTubeFeed();
-    const pending = importLinks.isPending || importFeed.isPending;
 
-    useEffect(() => {
-        if (!profileId && defaultProfileId) setProfileId(defaultProfileId);
-    }, [defaultProfileId, profileId]);
-
-    const submitLinks = () => {
-        const inputs = links.split('\n').map((s) => s.trim()).filter(Boolean);
-        if (inputs.length === 0) return;
-        importLinks.mutate(
-            { inputs, profileId: profileId || undefined },
-            { onSuccess: () => { setLinks(''); onDone(); } },
-        );
-    };
-
-    const submitJson = () => {
-        const text = raw.trim();
-        if (!text) return;
-        let parsed: unknown;
-        try {
-            parsed = JSON.parse(text);
-        } catch {
-            toast({ title: 'Invalid JSON', description: 'Paste the full youtubei/v1 response body (valid JSON).', variant: 'destructive' });
-            return;
-        }
-        importFeed.mutate(
-            { raw: parsed, profileId: profileId || undefined },
-            { onSuccess: () => { setRaw(''); onDone(); } },
-        );
-    };
-
-    return (
-        <Card>
-            <CardContent className="space-y-3 py-4">
-                <div className="flex items-start gap-2">
-                    <Youtube className="mt-0.5 h-5 w-5 shrink-0 text-gold" />
-                    <div className="min-w-0 flex-1">
-                        <p className="text-sm font-medium">Import channels from YouTube</p>
-                        <p className="text-xs text-muted-foreground">
-                            Paste YouTube links — a channel <span dir="ltr">@handle</span>, a channel URL, or any
-                            video/share link (one per line). We resolve each to its channel via guest InnerTube, enrich
-                            it, and queue it below for review. No credentials are stored.
-                        </p>
-                    </div>
-                </div>
-
-                {mode === 'links' ? (
-                    <textarea
-                        value={links}
-                        onChange={(e) => setLinks(e.target.value)}
-                        placeholder={'@thmanyahPodcasts\nhttps://www.youtube.com/@MicsPodc\nhttps://youtu.be/YowLeR_piTw'}
-                        spellCheck={false}
-                        dir="ltr"
-                        className="h-32 w-full resize-y rounded-md border bg-muted/30 p-2 font-mono text-xs outline-none focus-visible:ring-1 focus-visible:ring-ring"
-                    />
-                ) : (
-                    <textarea
-                        value={raw}
-                        onChange={(e) => setRaw(e.target.value)}
-                        placeholder="Paste the raw youtubei/v1 JSON response here…"
-                        spellCheck={false}
-                        dir="ltr"
-                        className="h-40 w-full resize-y rounded-md border bg-muted/30 p-2 font-mono text-xs outline-none focus-visible:ring-1 focus-visible:ring-ring"
-                    />
-                )}
-
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                    <label className="flex items-center gap-2 text-xs text-muted-foreground">
-                        Attach to interest
-                        <select
-                            value={profileId}
-                            onChange={(e) => setProfileId(e.target.value)}
-                            className="h-8 rounded-md border bg-background px-2 text-xs"
-                        >
-                            <option value="">— none —</option>
-                            {profiles.map((p) => (
-                                <option key={p.id} value={p.id}>{p.name}</option>
-                            ))}
-                        </select>
-                    </label>
-                    <div className="flex items-center gap-2">
-                        <button
-                            type="button"
-                            onClick={() => setMode(mode === 'links' ? 'json' : 'links')}
-                            className="text-xs text-muted-foreground underline-offset-2 hover:underline"
-                        >
-                            {mode === 'links' ? 'Advanced: paste JSON' : 'Back to links'}
-                        </button>
-                        {mode === 'links' ? (
-                            <Button size="sm" disabled={!links.trim() || pending} onClick={submitLinks}>
-                                {pending ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <Upload className="mr-1 h-4 w-4" />}
-                                Import
-                            </Button>
-                        ) : (
-                            <Button size="sm" disabled={!raw.trim() || pending} onClick={submitJson}>
-                                {pending ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <Upload className="mr-1 h-4 w-4" />}
-                                Import
-                            </Button>
-                        )}
-                    </div>
-                </div>
-            </CardContent>
-        </Card>
-    );
-}
 
 interface MediaFindingPageProps {
     embedded?: boolean;
@@ -535,6 +370,10 @@ export function MediaFindingPage({ embedded = false, relationships, intelligence
     const [editProfile, setEditProfile] = useState<DiscoveryProfile | null>(null);
     const [showSettings, setShowSettings] = useState(false);
     const [showImport, setShowImport] = useState(false);
+    const [searchQuery, setSearchQuery] = useState('');
+    const [filter, setFilter] = useState<FindingFilter>('all');
+    const [sortBy, setSortBy] = useState<FindingSort>('best_match');
+    const [confirmBulkApprove, setConfirmBulkApprove] = useState(false);
 
     const buildGraph = useBuildGraph();
     const runProfile = useRunProfile();
@@ -550,6 +389,11 @@ export function MediaFindingPage({ embedded = false, relationships, intelligence
         [profilesData],
     );
     const mediaProfileIds = useMemo(() => new Set(mediaProfiles.map((p) => p.id)), [mediaProfiles]);
+    const profileNameMap = useMemo(() => {
+        const map = new Map<string, string>();
+        for (const p of mediaProfiles) map.set(p.id, p.name);
+        return map;
+    }, [mediaProfiles]);
 
     const suggestions = useMemo(() => {
         const all = (suggestionsData?.data ?? []) as SourceSuggestion[];
@@ -557,15 +401,74 @@ export function MediaFindingPage({ embedded = false, relationships, intelligence
             s.category === 'media' || (s.profile_id ? mediaProfileIds.has(s.profile_id) : false),
         );
     }, [suggestionsData, mediaProfileIds]);
+    const totalPending = suggestionsData?.total ?? suggestions.length;
 
-    const visible = useMemo(
+    const profileScoped = useMemo(
         () => (activeProfile === ALL ? suggestions : suggestions.filter((s) => s.profile_id === activeProfile)),
         [suggestions, activeProfile],
     );
+
+    const filterCounts = useMemo(() => {
+        let audioFirst = 0;
+        let podcasts = 0;
+        let highFit = 0;
+        let duplicates = 0;
+        for (const s of profileScoped) {
+            if (s.type === 'PODCAST' || s.health?.audio_first === true) audioFirst++;
+            if (s.type === 'PODCAST' || s.health?.is_podcast) podcasts++;
+            if (compositeFitScore(s) >= 0.7) highFit++;
+            const rel = relationships?.[s.id]?.relationship;
+            if (rel === 'duplicate' || rel === 'already_approved') duplicates++;
+        }
+        return { all: profileScoped.length, audio_first: audioFirst, podcasts, high_fit: highFit, duplicates };
+    }, [profileScoped, relationships]);
+
+    const visible = useMemo(() => {
+        const q = searchQuery.trim().toLowerCase();
+        const filtered = profileScoped.filter((s) => {
+            if (filter === 'audio_first' && !(s.type === 'PODCAST' || s.health?.audio_first === true)) return false;
+            if (filter === 'podcasts' && !(s.type === 'PODCAST' || s.health?.is_podcast)) return false;
+            if (filter === 'high_fit' && compositeFitScore(s) < 0.7) return false;
+            if (filter === 'duplicates') {
+                const rel = relationships?.[s.id]?.relationship;
+                if (rel !== 'duplicate' && rel !== 'already_approved') return false;
+            }
+            if (q) {
+                const haystack = [
+                    s.name,
+                    s.health?.bio,
+                    s.profile_id ? profileNameMap.get(s.profile_id) : '',
+                    ...(s.sample_items ?? []).map((it) => it.title),
+                ]
+                    .filter(Boolean)
+                    .join(' ')
+                    .toLowerCase();
+                if (!haystack.includes(q)) return false;
+            }
+            return true;
+        });
+
+        const sorted = [...filtered];
+        sorted.sort((a, b) => {
+            if (sortBy === 'subscribers') {
+                const sa = a.evidence?.subscribers ?? a.health?.subscribers ?? 0;
+                const sb = b.evidence?.subscribers ?? b.health?.subscribers ?? 0;
+                return sb - sa;
+            }
+            if (sortBy === 'breakout') {
+                const ba = a.breakout_ratio ?? a.health?.breakout_ratio ?? 0;
+                const bb = b.breakout_ratio ?? b.health?.breakout_ratio ?? 0;
+                if (bb !== ba) return bb - ba;
+            }
+            return compositeFitScore(b) - compositeFitScore(a);
+        });
+        return sorted;
+    }, [profileScoped, filter, searchQuery, sortBy, relationships, profileNameMap]);
+
     const approvableVisible = useMemo(
         () => visible.filter((s) => {
             const rel = relationships?.[s.id]?.relationship;
-            return rel !== 'duplicate' && rel !== 'already_approved';
+            return s.health?.playback_acquirable !== false && rel !== 'duplicate' && rel !== 'already_approved';
         }),
         [visible, relationships],
     );
@@ -581,12 +484,11 @@ export function MediaFindingPage({ embedded = false, relationships, intelligence
     // "Weak" is relative to the current view's best score (with a small floor) so
     // it adapts to each topic's score distribution instead of a fixed cutoff.
     const clearGroups = useMemo(() => {
-        const scoreOf = (s: SourceSuggestion) => s.relevance_score ?? s.confidence ?? 0;
-        const maxScore = visible.reduce((m, s) => Math.max(m, scoreOf(s)), 0);
-        const weakCutoff = Math.max(0.15, maxScore * 0.5);
+        const maxScore = profileScoped.reduce((m, s) => Math.max(m, compositeFitScore(s)), 0);
+        const weakCutoff = Math.max(0.25, maxScore * 0.55);
         const ids = (pred: (s: SourceSuggestion) => boolean) => visible.filter(pred).map((s) => s.id);
         return {
-            weak: ids((s) => scoreOf(s) < weakCutoff),
+            weak: ids((s) => compositeFitScore(s) < weakCutoff),
             visual: ids((s) => s.health?.audio_first === false),
             nonPodcast: ids((s) => !(s.type === 'PODCAST' || s.health?.is_podcast)),
             noTranscript: ids((s) => s.evidence?.caption_state === 'none'),
@@ -595,7 +497,7 @@ export function MediaFindingPage({ embedded = false, relationships, intelligence
             discovered: ids((s) => !isImported(s)),
             all: visible.map((s) => s.id),
         };
-    }, [visible]);
+    }, [profileScoped, visible]);
 
     const clearWhere = (ids: string[]) => {
         if (ids.length && !bulkReject.isPending) bulkReject.mutate(ids);
@@ -637,12 +539,24 @@ export function MediaFindingPage({ embedded = false, relationships, intelligence
         updateUrl({ suggestion: id });
     };
 
+    const filterChips: { key: FindingFilter; label: string; count: number }[] = [
+        { key: 'all', label: 'All', count: filterCounts.all },
+        { key: 'audio_first', label: 'Audio-first', count: filterCounts.audio_first },
+        { key: 'podcasts', label: 'Podcasts', count: filterCounts.podcasts },
+        { key: 'high_fit', label: 'High fit', count: filterCounts.high_fit },
+        { key: 'duplicates', label: 'Duplicates', count: filterCounts.duplicates },
+    ];
+
+    const isFiltered = filter !== 'all' || searchQuery.trim().length > 0;
+    const approvableImportedCount = approvableVisible.filter(isImported).length;
+    const approvableDiscoveredCount = approvableVisible.length - approvableImportedCount;
+
     return (
         <div className="space-y-5">
             {!embedded && (
             <div className="flex flex-wrap items-end justify-between gap-3">
                 <div>
-                    <span className="brand-overline text-gold">Pods</span>
+                    <span className="brand-overline text-cyan-600 dark:text-cyan-400">Pods</span>
                     <h1 className="text-2xl font-bold">Media Finding</h1>
                     <p className="text-sm text-muted-foreground">
                         Auto-discovered podcasts &amp; YouTube channels, ranked for your roster.
@@ -680,26 +594,44 @@ export function MediaFindingPage({ embedded = false, relationships, intelligence
                 <YouTubeImportPanel
                     profiles={mediaProfiles}
                     defaultProfileId={activeProfile === ALL ? (mediaProfiles[0]?.id ?? '') : activeProfile}
+                    existingSources={activeSources?.data}
                     onDone={() => setShowImport(false)}
                 />
             )}
 
-            <div className="grid gap-6 lg:grid-cols-[280px_minmax(0,1fr)]">
+            <div className="grid gap-6 lg:grid-cols-[270px_minmax(0,1fr)]">
                 {/* Interests rail */}
-                <div className="space-y-4 lg:sticky lg:top-20 lg:self-start">
+                <div className="space-y-3 lg:sticky lg:top-20 lg:self-start">
                     <div className="rounded-md border bg-card p-2">
+                        <div className="mb-1.5 flex items-center justify-between px-2 pt-1">
+                            <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                                Interests
+                            </span>
+                            <Button
+                                size="sm"
+                                variant="ghost"
+                                className="h-7 px-2 text-xs text-cyan-600 hover:text-cyan-700 dark:text-cyan-400 dark:hover:text-cyan-300"
+                                onClick={() => { setEditProfile(null); setShowProfile(true); }}
+                            >
+                                <Plus className="mr-1 h-3.5 w-3.5" /> New
+                            </Button>
+                        </div>
                         <button
                             onClick={() => selectProfile(ALL)}
                             className={cn(
-                                'flex w-full items-center justify-between rounded-md px-3 py-2.5 text-sm transition-colors',
-                                activeProfile === ALL ? 'bg-gold/10 font-medium text-foreground' : 'text-muted-foreground hover:bg-muted/70 hover:text-foreground',
+                                'flex w-full items-center justify-between rounded-md px-3 py-2 text-sm transition-colors',
+                                activeProfile === ALL
+                                    ? 'bg-cyan-500/10 font-medium text-foreground'
+                                    : 'text-muted-foreground hover:bg-muted/70 hover:text-foreground',
                             )}
                         >
                             <span>All interests</span>
-                            <Badge variant="secondary">{suggestions.length}</Badge>
+                            <Badge variant="secondary" className="font-mono text-[11px] tabular-nums">
+                                {totalPending > suggestions.length ? `${suggestions.length}/${totalPending}` : suggestions.length}
+                            </Badge>
                         </button>
                         <div className="my-2 h-px bg-border" />
-                        <div className="space-y-1">
+                        <div className="space-y-0.5">
                             {mediaProfiles.map((p) => {
                                 const count = suggestions.filter((s) => s.profile_id === p.id).length;
                                 const active = activeByProfile.get(p.id) ?? 0;
@@ -708,38 +640,66 @@ export function MediaFindingPage({ embedded = false, relationships, intelligence
                                     <div
                                         key={p.id}
                                         className={cn(
-                                            'group flex items-center justify-between rounded-md px-3 py-2.5 text-sm transition-colors',
-                                            activeProfile === p.id ? 'bg-gold/10 font-medium text-foreground' : 'text-muted-foreground hover:bg-muted/70 hover:text-foreground',
+                                            'group flex items-center justify-between gap-1.5 rounded-md px-2.5 py-2 text-sm transition-colors',
+                                            activeProfile === p.id
+                                                ? 'bg-cyan-500/10 font-medium text-foreground'
+                                                : 'text-muted-foreground hover:bg-muted/70 hover:text-foreground',
                                         )}
                                     >
-                                        <button onClick={() => selectProfile(p.id)} className="min-w-0 flex-1 truncate text-left" dir="auto">
-                                            {p.name}
-                                            {active > 0 && <span className="ml-1.5 text-xs font-normal text-gold">· {active} live</span>}
+                                        <button
+                                            onClick={() => selectProfile(p.id)}
+                                            className="flex min-w-0 flex-1 items-center gap-1.5 text-left"
+                                        >
+                                            <span className="truncate" dir="auto">
+                                                <bdi dir="auto">{p.name}</bdi>
+                                            </span>
+                                            {active > 0 && (
+                                                <span className="shrink-0 rounded bg-emerald-500/10 px-1.5 py-0.5 font-mono text-[10px] font-medium text-emerald-600 dark:text-emerald-400">
+                                                    {active} live
+                                                </span>
+                                            )}
                                         </button>
-                                        <div className="flex items-center gap-1">
+                                        <div className="flex shrink-0 items-center gap-0.5">
                                             <button
                                                 onClick={() => runProfile.mutate(p.id)}
                                                 disabled={running}
-                                                title="Run discovery"
-                                                className="rounded p-1 opacity-70 transition-opacity hover:bg-background group-hover:opacity-100"
+                                                title="Run discovery for this interest"
+                                                aria-label={`Run discovery for ${p.name}`}
+                                                className="rounded p-1 opacity-65 transition-opacity hover:bg-background hover:text-cyan-500 group-hover:opacity-100"
                                             >
                                                 {running ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Play className="h-3.5 w-3.5" />}
                                             </button>
-                                            <button
-                                                onClick={() => { setEditProfile(p); setShowProfile(true); }}
-                                                title="Edit"
-                                                className="rounded p-1 opacity-70 transition-opacity hover:bg-background group-hover:opacity-100"
-                                            >
-                                                <Settings2 className="h-3.5 w-3.5" />
-                                            </button>
-                                            <button
-                                                onClick={() => deleteProfile.mutate(p.id)}
-                                                title="Delete"
-                                                className="rounded p-1 text-muted-foreground opacity-70 transition-opacity hover:bg-background hover:text-destructive group-hover:opacity-100"
-                                            >
-                                                <Trash2 className="h-3.5 w-3.5" />
-                                            </button>
-                                            <Badge variant="secondary">{count}</Badge>
+                                            <DropdownMenu>
+                                                <DropdownMenuTrigger
+                                                    render={
+                                                        <button
+                                                            type="button"
+                                                            title="Interest options"
+                                                            aria-label={`Options for ${p.name}`}
+                                                            className="rounded p-1 opacity-65 transition-opacity hover:bg-background group-hover:opacity-100"
+                                                        >
+                                                            <MoreHorizontal className="h-3.5 w-3.5" />
+                                                        </button>
+                                                    }
+                                                />
+                                                <DropdownMenuContent align="end" className="w-40">
+                                                    <DropdownMenuItem onClick={() => { setEditProfile(p); setShowProfile(true); }}>
+                                                        <Settings2 className="mr-2 h-3.5 w-3.5" />
+                                                        Edit interest
+                                                    </DropdownMenuItem>
+                                                    <DropdownMenuSeparator />
+                                                    <DropdownMenuItem
+                                                        className="text-destructive focus:text-destructive"
+                                                        onClick={() => deleteProfile.mutate(p.id)}
+                                                    >
+                                                        <Trash2 className="mr-2 h-3.5 w-3.5" />
+                                                        Delete interest
+                                                    </DropdownMenuItem>
+                                                </DropdownMenuContent>
+                                            </DropdownMenu>
+                                            <Badge variant="secondary" className="ml-0.5 font-mono text-[11px] tabular-nums">
+                                                {count}
+                                            </Badge>
                                         </div>
                                     </div>
                                 );
@@ -751,48 +711,101 @@ export function MediaFindingPage({ embedded = false, relationships, intelligence
                             </p>
                         )}
                     </div>
-                    {intelligence}
                 </div>
 
                 {/* Review grid */}
                 <div className="space-y-4">
-                    {visible.length > 0 && (
-                        <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border bg-card px-4 py-3">
-                            <div>
-                                <p className="text-sm font-medium">{visible.length} pending candidates</p>
-                                <p className="text-xs text-muted-foreground">
-                                    {activeProfile === ALL ? 'Across every media interest' : 'For the selected interest'}
-                                </p>
+                    {profileScoped.length > 0 && (
+                        <div className="space-y-3 rounded-md border bg-card p-3.5">
+                            <div className="flex flex-wrap items-center justify-between gap-3">
+                                <div>
+                                    <p className="text-sm font-medium">
+                                        {isFiltered
+                                            ? `Showing ${visible.length} of ${profileScoped.length} pending candidates`
+                                            : activeProfile === ALL && totalPending > suggestions.length
+                                              ? `${totalPending} pending candidates (showing ${suggestions.length})`
+                                              : `${profileScoped.length} pending candidates`}
+                                    </p>
+                                    <p className="text-xs text-muted-foreground">
+                                        {activeProfile === ALL
+                                            ? 'Across every media interest · ranked by composite fit'
+                                            : `For ${profileNameMap.get(activeProfile) ?? 'selected interest'} · ranked by composite fit`}
+                                    </p>
+                                </div>
+                                <div className="flex items-center gap-2">
+                                    <DropdownMenu>
+                                        <DropdownMenuTrigger render={<Button size="sm" variant="outline" disabled={bulkReject.isPending || visible.length === 0}>
+                                                {bulkReject.isPending ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <Trash2 className="mr-1 h-4 w-4" />}
+                                                Clear <ChevronDown className="ml-1 h-3.5 w-3.5" />
+                                            </Button>} />
+                                        <DropdownMenuContent align="end" className="w-60">
+                                            <DropdownMenuLabel>Clear from this view</DropdownMenuLabel>
+                                            <DropdownMenuSeparator />
+                                            <ClearItem icon={TrendingDown} label="Weak (low fit)" ids={clearGroups.weak} onPick={clearWhere} />
+                                            <ClearItem icon={Eye} label="Visual / non-podcast audio" ids={clearGroups.visual} onPick={clearWhere} />
+                                            <ClearItem icon={Podcast} label="Non-podcasts" ids={clearGroups.nonPodcast} onPick={clearWhere} />
+                                            <ClearItem icon={Captions} label="No transcript" ids={clearGroups.noTranscript} onPick={clearWhere} />
+                                            <ClearItem icon={Scissors} label="Needs trimming" ids={clearGroups.needsTrim} onPick={clearWhere} />
+                                            <ClearItem icon={Youtube} label="Imported from YouTube" ids={clearGroups.imported} onPick={clearWhere} />
+                                            <ClearItem icon={Radar} label="Auto-discovered (not imported)" ids={clearGroups.discovered} onPick={clearWhere} />
+                                            <DropdownMenuSeparator />
+                                            <ClearItem icon={X} label="Clear all shown" ids={clearGroups.all} onPick={clearWhere} destructive />
+                                        </DropdownMenuContent>
+                                    </DropdownMenu>
+                                    <Button
+                                        size="sm"
+                                        variant="outline"
+                                        disabled={bulkApprove.isPending || approvableVisible.length === 0}
+                                        onClick={() => setConfirmBulkApprove(true)}
+                                    >
+                                        {bulkApprove.isPending ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <Check className="mr-1 h-4 w-4" />}
+                                        Approve all ({approvableVisible.length})
+                                    </Button>
+                                </div>
                             </div>
-                            <div className="flex items-center gap-2">
-                                <DropdownMenu>
-                                    <DropdownMenuTrigger render={<Button size="sm" variant="outline" disabled={bulkReject.isPending}>
-                                            {bulkReject.isPending ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <Trash2 className="mr-1 h-4 w-4" />}
-                                            Clear <ChevronDown className="ml-1 h-3.5 w-3.5" />
-                                        </Button>} />
-                                    <DropdownMenuContent align="end" className="w-60">
-                                        <DropdownMenuLabel>Clear from this view</DropdownMenuLabel>
-                                        <DropdownMenuSeparator />
-                                        <ClearItem icon={TrendingDown} label="Weak (low relevance)" ids={clearGroups.weak} onPick={clearWhere} />
-                                        <ClearItem icon={Eye} label="Visual (not audio-first)" ids={clearGroups.visual} onPick={clearWhere} />
-                                        <ClearItem icon={Podcast} label="Non-podcasts" ids={clearGroups.nonPodcast} onPick={clearWhere} />
-                                        <ClearItem icon={Captions} label="No transcript" ids={clearGroups.noTranscript} onPick={clearWhere} />
-                                        <ClearItem icon={Scissors} label="Needs trimming" ids={clearGroups.needsTrim} onPick={clearWhere} />
-                                        <ClearItem icon={Youtube} label="Imported from YouTube" ids={clearGroups.imported} onPick={clearWhere} />
-                                        <ClearItem icon={Radar} label="Auto-discovered (not imported)" ids={clearGroups.discovered} onPick={clearWhere} />
-                                        <DropdownMenuSeparator />
-                                        <ClearItem icon={X} label="Clear all shown" ids={clearGroups.all} onPick={clearWhere} destructive />
-                                    </DropdownMenuContent>
-                                </DropdownMenu>
-                                <Button
-                                    size="sm"
-                                    variant="outline"
-                                    disabled={bulkApprove.isPending || approvableVisible.length === 0}
-                                    onClick={() => bulkApprove.mutate(approvableVisible.map((s) => s.id))}
-                                >
-                                    <Check className="mr-1 h-4 w-4" /> Approve all
-                                    {approvableVisible.length !== visible.length ? ` (${approvableVisible.length})` : ''}
-                                </Button>
+
+                            {/* Search, filter chips, and sort */}
+                            <div className="flex flex-wrap items-center gap-2 border-t pt-3">
+                                <div className="relative min-w-[200px] flex-1">
+                                    <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+                                    <Input
+                                        value={searchQuery}
+                                        onChange={(e) => setSearchQuery(e.target.value)}
+                                        placeholder="Search channels or sample episodes…"
+                                        className="h-8 pl-8 text-xs"
+                                    />
+                                </div>
+                                <div className="flex flex-wrap items-center gap-1">
+                                    {filterChips.map((chip) => (
+                                        <button
+                                            key={chip.key}
+                                            type="button"
+                                            onClick={() => setFilter(chip.key)}
+                                            className={cn(
+                                                'inline-flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-xs transition-colors',
+                                                filter === chip.key
+                                                    ? 'border-cyan-500/50 bg-cyan-500/10 font-medium text-foreground'
+                                                    : 'border-border bg-background text-muted-foreground hover:text-foreground',
+                                            )}
+                                        >
+                                            <span>{chip.label}</span>
+                                            <span className="font-mono text-[10px] tabular-nums opacity-75">{chip.count}</span>
+                                        </button>
+                                    ))}
+                                </div>
+                                <label className="inline-flex h-8 items-center gap-1.5 rounded-md border border-input bg-background px-2 text-xs text-muted-foreground">
+                                    <ArrowUpDown className="h-3 w-3 shrink-0" />
+                                    <select
+                                        value={sortBy}
+                                        onChange={(e) => setSortBy(e.target.value as FindingSort)}
+                                        aria-label="Sort candidates"
+                                        className="bg-transparent text-xs text-foreground focus:outline-none"
+                                    >
+                                        <option value="best_match">Best match</option>
+                                        <option value="subscribers">Most subscribers</option>
+                                        <option value="breakout">Outlier breakout</option>
+                                    </select>
+                                </label>
                             </div>
                         </div>
                     )}
@@ -805,11 +818,19 @@ export function MediaFindingPage({ embedded = false, relationships, intelligence
                         <Card>
                             <CardContent className="flex flex-col items-center gap-2 py-16 text-center">
                                 <Radar className="h-8 w-8 text-muted-foreground" />
-                                <p className="font-medium">No suggestions yet</p>
-                                <p className="max-w-sm text-sm text-muted-foreground">
-                                    Create a media interest and run discovery, or build the source graph to surface
-                                    channels related to your approved roster.
+                                <p className="font-medium">
+                                    {isFiltered ? 'No candidates match your filter' : 'No suggestions yet'}
                                 </p>
+                                <p className="max-w-sm text-sm text-muted-foreground">
+                                    {isFiltered
+                                        ? 'Try clearing the search query or switching back to All candidates.'
+                                        : 'Create a media interest and run discovery, or build the source graph to surface channels related to your approved roster.'}
+                                </p>
+                                {isFiltered && (
+                                    <Button size="sm" variant="outline" className="mt-2" onClick={() => { setSearchQuery(''); setFilter('all'); }}>
+                                        Reset filters
+                                    </Button>
+                                )}
                             </CardContent>
                         </Card>
                     ) : (
@@ -817,7 +838,7 @@ export function MediaFindingPage({ embedded = false, relationships, intelligence
                             {imported.length > 0 && (
                                 <section className="space-y-3">
                                     <div className="flex items-center gap-2">
-                                        <Youtube className="h-4 w-4 text-gold" />
+                                        <Youtube className="h-4 w-4 text-cyan-500" />
                                         <h3 className="text-sm font-semibold">Imported from YouTube</h3>
                                         <Badge variant="secondary">{imported.length}</Badge>
                                         <span className="text-xs text-muted-foreground">channels you pasted in</span>
@@ -827,6 +848,7 @@ export function MediaFindingPage({ embedded = false, relationships, intelligence
                                             <MediaSuggestionCard
                                                 key={s.id}
                                                 suggestion={s}
+                                                profileName={activeProfile === ALL && s.profile_id ? profileNameMap.get(s.profile_id) : undefined}
                                                 relationship={relationships?.[s.id]}
                                                 selected={selectedSuggestionId === s.id}
                                                 busy={busy}
@@ -852,6 +874,7 @@ export function MediaFindingPage({ embedded = false, relationships, intelligence
                                             <MediaSuggestionCard
                                                 key={s.id}
                                                 suggestion={s}
+                                                profileName={activeProfile === ALL && s.profile_id ? profileNameMap.get(s.profile_id) : undefined}
                                                 relationship={relationships?.[s.id]}
                                                 selected={selectedSuggestionId === s.id}
                                                 busy={busy}
@@ -867,6 +890,40 @@ export function MediaFindingPage({ embedded = false, relationships, intelligence
                     )}
                 </div>
             </div>
+
+            {intelligence}
+
+            <Dialog open={confirmBulkApprove} onOpenChange={setConfirmBulkApprove}>
+                <DialogContent className="sm:max-w-md">
+                    <DialogHeader>
+                        <DialogTitle className="flex items-center gap-2">
+                            <AlertTriangle className="h-4 w-4 text-amber-500" />
+                            Approve {approvableVisible.length} media {approvableVisible.length === 1 ? 'source' : 'sources'}?
+                        </DialogTitle>
+                        <DialogDescription>
+                            This will add {approvableVisible.length} channels to your active Media Sources roster and queue initial episode fetches
+                            {approvableImportedCount > 0 || approvableDiscoveredCount > 0
+                                ? ` (${approvableImportedCount} imported, ${approvableDiscoveredCount} auto-discovered)`
+                                : ''}.
+                        </DialogDescription>
+                    </DialogHeader>
+                    <DialogFooter className="gap-2 sm:gap-0">
+                        <Button variant="outline" onClick={() => setConfirmBulkApprove(false)}>
+                            Cancel
+                        </Button>
+                        <Button
+                            onClick={() => {
+                                bulkApprove.mutate(approvableVisible.map((s) => s.id));
+                                setConfirmBulkApprove(false);
+                            }}
+                            disabled={bulkApprove.isPending}
+                        >
+                            {bulkApprove.isPending ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Check className="mr-1.5 h-4 w-4" />}
+                            Confirm &amp; approve ({approvableVisible.length})
+                        </Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
 
             <ProfileDialog
                 open={showProfile}

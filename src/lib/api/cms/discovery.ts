@@ -119,7 +119,17 @@ export async function buildGraph(): Promise<{ message?: string }> {
     return cmsClient.post<{ message?: string }>('/admin/discovery/build-graph');
 }
 
-// ---------- Import from YouTube (manual seed) ----------
+// ---------- Import from YouTube (manual seed + live browse) ----------
+
+export interface ImportYouTubeChannelOutcome {
+    channel_id: string;
+    title: string;
+    status: 'imported' | 'failed';
+    reason?: string;
+    is_podcast?: boolean;
+    audio_first?: boolean;
+    subscribers?: number;
+}
 
 export interface ImportYouTubeResult {
     success?: boolean;
@@ -127,12 +137,32 @@ export interface ImportYouTubeResult {
     imported?: number;
     upserted?: number;
     skipped?: number;
+    truncated?: number;
+    results?: ImportYouTubeChannelOutcome[];
     message?: string;
 }
 
-// Paste a raw youtubei/v1 response (e.g. a personalized home feed); the backend
-// parses the channels, enriches each via guest InnerTube, and queues them as
-// suggestions for review under the given interest.
+export interface YouTubeBrowseChannel {
+    channel_id: string;
+    title: string | null;
+    handle: string | null;
+    is_podcast: boolean;
+    episode_count: number;
+    subscribers: number;
+    mention_count: number;
+}
+
+export interface YouTubeBrowseResponse {
+    success?: boolean;
+    surface: 'podcasts' | 'trending';
+    hl: string;
+    gl: string;
+    channels: YouTubeBrowseChannel[];
+}
+
+// Paste a raw youtubei/v1 response (or compact pre-extracted channel list); the
+// backend parses the channels, enriches each via guest InnerTube, and queues
+// them as suggestions for review under the given interest.
 export async function importYouTubeFeed(
     raw: unknown,
     profileId?: string,
@@ -143,10 +173,9 @@ export async function importYouTubeFeed(
     });
 }
 
-// Paste YouTube references (one per line: a @handle, channel URL, or any video/
-// share link); the backend resolves each to its channel via guest InnerTube,
-// enriches it, and queues it as a suggestion for review. The low-friction seed
-// path — no DevTools JSON.
+// Paste YouTube references (one per line: a @handle, channel URL, playlist URL,
+// or any video/share link); the backend resolves each to its channel(s) via
+// guest InnerTube, enriches them, and queues suggestions for review.
 export async function importYouTubeLinks(
     inputs: string[],
     profileId?: string,
@@ -155,6 +184,16 @@ export async function importYouTubeLinks(
         inputs,
         profile_id: profileId,
     });
+}
+
+// Read-only live guest InnerTube browse of YouTube Podcasts or regional Trending.
+export async function browseYouTube(params: {
+    surface: 'podcasts' | 'trending';
+    hl: string;
+    gl: string;
+    limit?: number;
+}): Promise<YouTubeBrowseResponse> {
+    return cmsClient.post<YouTubeBrowseResponse>('/admin/discovery/youtube-browse', params);
 }
 
 export async function getAuthorities(kind?: string): Promise<ListResponse<NetworkAuthority>> {

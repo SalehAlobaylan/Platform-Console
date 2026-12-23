@@ -28,8 +28,26 @@ export function MediaOutputChart({ stats, isLoading }: MediaOutputChartProps) {
     return (
         <Card>
             <CardHeader className="pb-3">
-                <CardTitle className="text-base">Top producing channels</CardTitle>
-                <p className="text-xs text-muted-foreground">Items ingested · ready / failed split</p>
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div>
+                        <CardTitle className="text-base">Top producing channels</CardTitle>
+                        <p className="text-xs text-muted-foreground">Items ingested by source</p>
+                    </div>
+                    <div className="flex items-center gap-3 text-[11px] text-muted-foreground">
+                        <span className="inline-flex items-center gap-1">
+                            <span className="h-2 w-2 rounded-full bg-success" />
+                            Ready
+                        </span>
+                        <span className="inline-flex items-center gap-1">
+                            <span className="h-2 w-2 rounded-full bg-destructive" />
+                            Failed
+                        </span>
+                        <span className="inline-flex items-center gap-1">
+                            <span className="h-2 w-2 rounded-full bg-foreground/25" />
+                            Other
+                        </span>
+                    </div>
+                </div>
             </CardHeader>
             <CardContent>
                 {isLoading && !stats ? (
@@ -44,17 +62,23 @@ export function MediaOutputChart({ stats, isLoading }: MediaOutputChartProps) {
                             <Link
                                 key={s.name}
                                 href={libraryHref(s.name)}
-                                className="block space-y-1 rounded-md px-1 py-0.5 transition-colors hover:bg-muted/50"
+                                title={`${s.name}: ${formatNumber(s.ready)} ready / ${formatNumber(s.items)} total${s.failed > 0 ? ` · ${formatNumber(s.failed)} failed` : ''}`}
+                                className="block space-y-1 rounded-md px-1.5 py-1 transition-colors hover:bg-muted/50"
                             >
                                 <div className="flex items-center justify-between gap-2 text-sm">
                                     <span className="truncate" title={s.name}>
-                                        {s.name}
+                                        <bdi dir="auto">{s.name}</bdi>
                                     </span>
-                                    <span className="shrink-0 font-mono tabular-nums text-muted-foreground">
-                                        {formatNumber(s.items)}
+                                    <span className="shrink-0 font-mono text-xs tabular-nums text-muted-foreground">
+                                        {s.ready > 0 && (
+                                            <span className="mr-1.5 text-success">
+                                                {formatNumber(s.ready)} ready ·
+                                            </span>
+                                        )}
+                                        <span className="text-foreground/90">{formatNumber(s.items)}</span>
                                         {s.failed > 0 && (
                                             <span className="ml-1.5 text-destructive">
-                                                ·{formatNumber(s.failed)} failed
+                                                · {formatNumber(s.failed)} failed
                                             </span>
                                         )}
                                     </span>

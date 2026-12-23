@@ -5,6 +5,7 @@ import { useQueryClient } from '@tanstack/react-query';
 
 import { toast } from '@/components/ui/toast';
 import { sourceKeys } from '@/hooks/use-sources';
+import { discoveryKeys } from '@/hooks/use-discovery';
 import { useBulkAction } from '@/hooks/use-bulk-action';
 import { runSource, updateSource, deleteSource } from '@/lib/api/cms/sources';
 import type { ContentSource } from '@/types/platform/source';
@@ -108,6 +109,7 @@ export function useSourceManagement({ sources, refetch, onBusyChange }: UseSourc
             const result = await action.run(ids, handler);
             await refetch();
             queryClient.invalidateQueries({ queryKey: sourceKeys.all });
+            queryClient.invalidateQueries({ queryKey: [...discoveryKeys.all, 'media-sources-context'] });
             if (result.failed.length === 0) {
                 toast({
                     title: `${verb} ${result.completed}`,
@@ -154,6 +156,7 @@ export function useSourceManagement({ sources, refetch, onBusyChange }: UseSourc
             await deleteSource(deleteId);
             await refetch();
             queryClient.invalidateQueries({ queryKey: sourceKeys.all });
+            queryClient.invalidateQueries({ queryKey: [...discoveryKeys.all, 'media-sources-context'] });
             toast({ title: 'Source deleted', variant: 'success' });
             setDeleteId(null);
         } catch (e) {
