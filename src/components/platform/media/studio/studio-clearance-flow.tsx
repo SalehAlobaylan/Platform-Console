@@ -1,32 +1,24 @@
 'use client';
 
+import { ArrowRight, CheckCircle2, Cpu, Inbox, PauseCircle, ShieldAlert, SkipForward, AlertOctagon } from 'lucide-react';
 import type { StudioLatestFlow } from '@/types/platform/media-studio-autopilot';
-
-// Color = meaning, consistent across the studio cockpit.
-const C = {
-    queue: '#94a3b8', // slate — work waiting
-    cleared: '#34d399', // emerald — autopilot handled it
-    held: '#e0a92e', // gold — needs a human
-    skip: '#64748b', // slate-dim — no-op / stale
-    error: '#fb7185', // rose — failed
-};
-
-const VW = 1000;
-const VH = 300;
+import { cn } from '@/lib/utils';
 
 interface Props {
     flow: StudioLatestFlow | null;
     mode: string;
+    enabled?: boolean;
+    paused?: boolean;
 }
 
 /**
- * The clearance decision made legible: review cases enter, the autopilot
- * classifies each, and every case lands in exactly one outcome — auto-cleared
- * (reject/publish), held for a human (with the reason), skipped, or errored.
- * The pipeline is fixed; the counts are live from the latest run. In Observe the
- * edges are dashed — the autopilot would do this but changed nothing.
+ * Modern 3-stage Clearance Pipeline visualizer:
+ *   [1. Review Intake] ──▶ [2. Policy & Trust Engine] ──▶ [3. Outcome Lanes]
+ *
+ * Replaces the legacy SVG circle-and-arrow chart with a compact, responsive
+ * dark-mode ops pipeline that stays crisp at 0 cases and scales cleanly under load.
  */
-export function StudioClearanceFlow({ flow, mode }: Props) {
+export function StudioClearanceFlow({ flow, mode, enabled = true, paused = false }: Props) {
     const observe = flow?.observe ?? mode === 'observe';
 
     const cleared = (flow?.rejected ?? 0) + (flow?.published ?? 0) + (flow?.stt ?? 0);
@@ -35,88 +27,264 @@ export function StudioClearanceFlow({ flow, mode }: Props) {
     const errored = flow?.errored ?? 0;
     const total = cleared + held + skipped + errored;
     const queueIn = Math.max(total, flow?.cases_before ?? 0);
+    const denom = Math.max(1, queueIn);
 
-    const maxN = Math.max(1, queueIn, cleared, held, skipped, errored);
-    const r = (n: number) => 22 + 34 * Math.sqrt(n / maxN); // 22..56px
+    const statusBadge = !enabled
+        ? { label: 'Off', tone: 'border-border text-muted-foreground' }
+        : paused
+          ? {
+                label: `Paused · ${mode === 'safe_auto' ? 'Safe Auto' : 'Observe'}`,
+                tone: 'border-amber-500/35 bg-amber-500/10 text-amber-300',
+            }
+          : observe
+            ? {
+                  label: 'Observe · dry run',
+                  tone: 'border-sky-500/35 bg-sky-500/10 text-sky-300',
+              }
+            : {
+                  label: 'Safe Auto · live',
+                  tone: 'border-emerald-500/35 bg-emerald-500/10 text-emerald-300',
+              };
 
-    const source = { x: 130, y: 150, n: queueIn, color: C.queue, label: 'Review queue' };
-    const outcomes = [
-        { key: 'cleared', x: 760, y: 60, n: cleared, color: C.cleared, label: observe ? 'Would clear' : 'Auto-cleared', sub: subCleared(flow) },
-        { key: 'held', x: 820, y: 150, n: held, color: C.held, label: 'Held pods', sub: subHeld(flow) },
-        { key: 'skipped', x: 760, y: 235, n: skipped, color: C.skip, label: 'Skipped', sub: 'stale / no-op' },
-        { key: 'errored', x: 620, y: 262, n: errored, color: C.error, label: 'Errors', sub: '' },
-    ].filter((o) => o.n > 0 || o.key === 'cleared' || o.key === 'held');
+    const lanes = [
+        {
+            key: 'cleared',
+            label: observe ? 'Would clear' : 'Auto-cleared',
+            count: cleared,
+            pct: Math.round((cleared / denom) * 100),
+            detail: buildClearedDetail(flow) || 'reject impossible · publish trusted · STT',
+            icon: CheckCircle2,
+            accentText: 'text-emerald-400',
+            barColor: 'bg-emerald-400',
+            borderActive: 'border-emerald-500/35 bg-emerald-500/[0.06]',
+            stroke: '#34d399',
+        },
+        {
+            key: 'held',
+            label: 'Held for review',
+            count: held,
+            pct: Math.round((held / denom) * 100),
+            detail: buildHeldDetail(flow) || 'trust not earned · editorial · multi-flag',
+            icon: ShieldAlert,
+            accentText: 'text-[#D7A83E]',
+            barColor: 'bg-[#D7A83E]',
+            borderActive: 'border-[#D7A83E]/35 bg-[#D7A83E]/[0.06]',
+            stroke: '#D7A83E',
+        },
+        {
+            key: 'skipped',
+            label: 'Skipped',
+            count: skipped,
+            pct: Math.round((skipped / denom) * 100),
+            detail: 'stale · dirty workbench · no-op',
+            icon: SkipForward,
+            accentText: 'text-slate-400',
+            barColor: 'bg-slate-400',
+            borderActive: 'border-slate-500/30 bg-slate-500/[0.06]',
+            stroke: '#64748b',
+        },
+        {
+            key: 'errored',
+            label: 'Errors',
+            count: errored,
+            pct: Math.round((errored / denom) * 100),
+            detail: errored > 0 ? 'failed tool or guardrail error' : 'no execution errors',
+            icon: AlertOctagon,
+            accentText: 'text-rose-400',
+            barColor: 'bg-rose-400',
+            borderActive: 'border-rose-500/35 bg-rose-500/[0.06]',
+            stroke: '#fb7185',
+        },
+    ];
 
-    const classify = { x: 420, y: 150 };
+    const connectorDash = observe ? '4 4' : undefined;
+    const isDimmed = !enabled || paused;
 
     return (
         <section className="rounded-xl border border-border bg-card p-4">
-            <div className="flex items-center justify-between">
-                <h2 className="flex items-center gap-2 text-sm font-semibold">
-                    <span className="font-editorial">What the autopilot did</span>
-                </h2>
-                <span className="rounded-full border border-border px-2 py-0.5 text-[11px] text-muted-foreground">
-                    {observe ? 'Observe — dry run' : 'Safe Auto — live'}
+            {/* Header */}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                    <h2 className="text-sm font-semibold text-foreground">Clearance decision pipeline</h2>
+                    <p className="mt-0.5 text-xs text-muted-foreground">
+                        {flow
+                            ? `Latest ${flow.trigger} run · ${queueIn} ${queueIn === 1 ? 'case' : 'cases'} evaluated (${flow.cases_before} → ${flow.cases_after} remaining)`
+                            : 'Waiting for first completed run to populate live flow counts.'}
+                    </p>
+                </div>
+                <span className={cn('rounded-full border px-2.5 py-0.5 text-[11px] font-medium', statusBadge.tone)}>
+                    {statusBadge.label}
                 </span>
             </div>
-            <p className="mt-0.5 text-xs text-muted-foreground">
-                Every review case lands in exactly one outcome. Green = the autopilot handled it; gold =
-                it needs your decision; slate = nothing to do; rose = an error.
-            </p>
 
-            <svg viewBox={`0 0 ${VW} ${VH}`} className="mt-3 w-full" role="img" aria-label="Studio clearance decision flow">
-                <defs>
-                    {['cleared', 'held', 'skip', 'error'].map((k) => (
-                        <marker key={k} id={`sf-arrow-${k}`} markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto">
-                            <path d="M0,0 L6,3 L0,6 Z" fill={C[k as keyof typeof C]} />
-                        </marker>
-                    ))}
-                </defs>
+            {/* 3-Stage Pipeline Grid */}
+            <div className="mt-4 grid items-stretch gap-3 lg:grid-cols-[175px_24px_190px_40px_1fr]">
+                {/* Stage 1: Intake */}
+                <div
+                    className={cn(
+                        'flex flex-col justify-between rounded-lg border border-border/80 bg-muted/25 p-3.5',
+                        isDimmed && 'opacity-75'
+                    )}
+                >
+                    <div className="flex items-center justify-between text-xs text-muted-foreground">
+                        <span className="inline-flex items-center gap-1.5 font-medium text-foreground">
+                            <Inbox className="h-3.5 w-3.5 text-[#2CBAC6]" />
+                            Intake
+                        </span>
+                        {flow?.trigger && (
+                            <span className="rounded bg-muted px-1.5 py-0.5 font-mono text-[10px]">
+                                {flow.trigger}
+                            </span>
+                        )}
+                    </div>
+                    <div className="my-3">
+                        <div className="font-mono text-3xl font-bold tabular-nums text-foreground">
+                            {queueIn.toLocaleString()}
+                        </div>
+                        <div className="text-[11px] text-muted-foreground">
+                            review {queueIn === 1 ? 'case' : 'cases'} in
+                        </div>
+                    </div>
+                    <div className="flex items-center justify-between border-t border-border/60 pt-2 text-[11px] text-muted-foreground">
+                        <span>After run</span>
+                        <span className="font-mono font-semibold text-foreground">
+                            {(flow?.cases_after ?? 0).toLocaleString()}
+                        </span>
+                    </div>
+                </div>
 
-                {/* queue -> classify */}
-                <Edge x1={source.x + r(source.n) + 4} y1={source.y} x2={classify.x - 46} y2={classify.y}
-                    color={C.queue} dashed={observe} markerId="skip" label="classify" />
+                {/* Connector 1 -> 2 */}
+                <div className="hidden items-center justify-center lg:flex" aria-hidden="true">
+                    <ArrowRight className={cn('h-4 w-4', queueIn > 0 ? 'text-[#2CBAC6]' : 'text-muted-foreground/40')} />
+                </div>
 
-                {/* classify diamond */}
-                <g>
-                    <rect x={classify.x - 42} y={classify.y - 20} width={84} height={40} rx={8}
-                        fill="hsl(var(--muted))" stroke="hsl(var(--border))" />
-                    <text x={classify.x} y={classify.y + 4} textAnchor="middle" className="fill-muted-foreground"
-                        style={{ fontSize: 12, fontFamily: 'ui-monospace, monospace' }}>
-                        classify
-                    </text>
-                </g>
+                {/* Stage 2: Classifier & Guardrails Hub */}
+                <div
+                    className={cn(
+                        'flex flex-col justify-between rounded-lg border p-3.5',
+                        paused
+                            ? 'border-amber-500/35 bg-amber-500/[0.05]'
+                            : enabled
+                              ? 'border-[#2CBAC6]/35 bg-[#2CBAC6]/[0.05]'
+                              : 'border-border bg-muted/20 opacity-70'
+                    )}
+                >
+                    <div className="flex items-center justify-between text-xs">
+                        <span className="inline-flex items-center gap-1.5 font-semibold text-foreground">
+                            {paused ? (
+                                <PauseCircle className="h-3.5 w-3.5 text-amber-400" />
+                            ) : (
+                                <Cpu className="h-3.5 w-3.5 text-[#2CBAC6]" />
+                            )}
+                            Classifier
+                        </span>
+                        <span className="font-mono text-[10px] text-muted-foreground">
+                            {observe ? 'dry-run' : 'live'}
+                        </span>
+                    </div>
 
-                {/* classify -> each outcome */}
-                {outcomes.map((o) => (
-                    <Edge key={o.key} x1={classify.x + 46} y1={classify.y} x2={o.x - r(o.n) - 6} y2={o.y}
-                        color={o.color} dashed={observe && (o.key === 'cleared')} markerId={markerFor(o.key)} />
-                ))}
+                    <div className="my-2.5 space-y-1.5">
+                        <GatePill label="Duration & bounds" active={enabled && !paused} />
+                        <GatePill label="Trust threshold" active={enabled && !paused} />
+                        <GatePill label="Per-run caps" active={enabled && !paused} />
+                    </div>
 
-                {/* source node */}
-                <Node node={source} radius={r(source.n)} />
-                {/* outcome nodes */}
-                {outcomes.map((o) => (
-                    <Node key={o.key} node={o} radius={r(o.n)} sub={o.sub} dim={o.n === 0} />
-                ))}
-            </svg>
+                    <p className="border-t border-border/60 pt-2 text-[10px] leading-snug text-muted-foreground">
+                        {paused
+                            ? 'Execution paused — no actions dispatched.'
+                            : observe
+                              ? 'Evaluates every case without mutating Pods.'
+                              : 'Executes bounded actions on earned codes.'}
+                    </p>
+                </div>
 
-            <div className="mt-1 flex flex-wrap gap-x-5 gap-y-1 font-mono text-[11px] text-muted-foreground">
-                <Legend color={C.cleared} text="reject impossible · publish trusted · re-run STT" />
-                <Legend color={C.held} text="trust not earned · editorial · multi-flag → your call" />
+                {/* Connector 2 -> 3 (Smooth Bezier Fan-out SVG on desktop) */}
+                <div className="hidden items-center lg:flex" aria-hidden="true">
+                    <svg viewBox="0 0 40 200" className="h-full w-10 overflow-visible" preserveAspectRatio="none">
+                        {[25, 75, 125, 175].map((targetY, idx) => {
+                            const lane = lanes[idx];
+                            const active = lane.count > 0;
+                            return (
+                                <path
+                                    key={lane.key}
+                                    d={`M 0 100 C 20 100, 20 ${targetY}, 40 ${targetY}`}
+                                    fill="none"
+                                    stroke={active ? lane.stroke : 'hsl(var(--border))'}
+                                    strokeWidth={active ? 2 : 1.25}
+                                    strokeDasharray={connectorDash}
+                                    strokeOpacity={active ? 0.9 : 0.55}
+                                />
+                            );
+                        })}
+                    </svg>
+                </div>
+
+                {/* Stage 3: 4 Outcome Lanes */}
+                <div className="grid gap-2">
+                    {lanes.map((lane) => {
+                        const Icon = lane.icon;
+                        const active = lane.count > 0;
+                        return (
+                            <div
+                                key={lane.key}
+                                className={cn(
+                                    'rounded-lg border px-3 py-2 transition',
+                                    active
+                                        ? lane.borderActive
+                                        : 'border-border/60 bg-muted/15 opacity-70'
+                                )}
+                            >
+                                <div className="flex items-center justify-between gap-2">
+                                    <div className="flex min-w-0 items-center gap-2">
+                                        <Icon className={cn('h-3.5 w-3.5 shrink-0', lane.accentText)} />
+                                        <span className="truncate text-xs font-semibold text-foreground">
+                                            {lane.label}
+                                        </span>
+                                        <span className="hidden truncate text-[11px] text-muted-foreground sm:inline">
+                                            · {lane.detail}
+                                        </span>
+                                    </div>
+                                    <div className="flex shrink-0 items-center gap-2 font-mono text-xs tabular-nums">
+                                        <span className={cn('font-bold', active ? 'text-foreground' : 'text-muted-foreground')}>
+                                            {lane.count.toLocaleString()}
+                                        </span>
+                                        {queueIn > 0 && (
+                                            <span className="w-8 text-right text-[10px] text-muted-foreground">
+                                                {lane.pct}%
+                                            </span>
+                                        )}
+                                    </div>
+                                </div>
+                                <div className="mt-1.5 h-1 w-full overflow-hidden rounded-full bg-muted/60">
+                                    <div
+                                        className={cn('h-full rounded-full transition-all', lane.barColor)}
+                                        style={{ width: active ? `${Math.max(4, lane.pct)}%` : '0%' }}
+                                    />
+                                </div>
+                            </div>
+                        );
+                    })}
+                </div>
             </div>
         </section>
     );
 }
 
-function markerFor(key: string): string {
-    if (key === 'cleared') return 'cleared';
-    if (key === 'held') return 'held';
-    if (key === 'errored') return 'error';
-    return 'skip';
+function GatePill({ label, active }: { label: string; active: boolean }) {
+    return (
+        <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+            <span
+                className={cn(
+                    'h-1.5 w-1.5 rounded-full',
+                    active ? 'bg-[#2CBAC6]' : 'bg-muted-foreground/40'
+                )}
+            />
+            <span>{label}</span>
+        </div>
+    );
 }
 
-function subCleared(f: StudioLatestFlow | null): string {
+function buildClearedDetail(f: StudioLatestFlow | null): string {
     if (!f) return '';
     const parts: string[] = [];
     if (f.rejected) parts.push(`${f.rejected} rejected`);
@@ -125,7 +293,7 @@ function subCleared(f: StudioLatestFlow | null): string {
     return parts.join(' · ');
 }
 
-function subHeld(f: StudioLatestFlow | null): string {
+function buildHeldDetail(f: StudioLatestFlow | null): string {
     if (!f) return '';
     const parts: string[] = [];
     if (f.held_trust) parts.push(`${f.held_trust} trust`);
@@ -133,55 +301,4 @@ function subHeld(f: StudioLatestFlow | null): string {
     if (f.held_multicode) parts.push(`${f.held_multicode} multi-flag`);
     if (f.held_upstream) parts.push(`${f.held_upstream} upstream-off`);
     return parts.join(' · ');
-}
-
-type NodeT = { x: number; y: number; n: number; color: string; label: string };
-
-function Node({ node, radius, sub, dim }: { node: NodeT; radius: number; sub?: string; dim?: boolean }) {
-    return (
-        <g opacity={dim ? 0.4 : 1}>
-            <circle cx={node.x} cy={node.y} r={radius} fill={node.color} fillOpacity={0.16} stroke={node.color} strokeWidth={1.5} />
-            <text x={node.x} y={node.y - 1} textAnchor="middle" className="fill-foreground"
-                style={{ fontSize: 20, fontWeight: 700, fontFamily: 'ui-monospace, monospace' }}>
-                {node.n.toLocaleString()}
-            </text>
-            <text x={node.x} y={node.y + radius + 15} textAnchor="middle" className="fill-foreground" style={{ fontSize: 12, fontWeight: 600 }}>
-                {node.label}
-            </text>
-            {sub ? (
-                <text x={node.x} y={node.y + radius + 29} textAnchor="middle" className="fill-muted-foreground"
-                    style={{ fontSize: 10, fontFamily: 'ui-monospace, monospace' }}>
-                    {sub}
-                </text>
-            ) : null}
-        </g>
-    );
-}
-
-function Edge({ x1, y1, x2, y2, color, dashed, markerId, label }: {
-    x1: number; y1: number; x2: number; y2: number; color: string; dashed?: boolean; markerId: string; label?: string;
-}) {
-    const midX = (x1 + x2) / 2;
-    const midY = (y1 + y2) / 2;
-    return (
-        <g>
-            <path d={`M ${x1} ${y1} L ${x2} ${y2}`} fill="none" stroke={color} strokeWidth={2}
-                strokeDasharray={dashed ? '5 4' : undefined} strokeOpacity={0.7} markerEnd={`url(#sf-arrow-${markerId})`} />
-            {label ? (
-                <text x={midX} y={midY - 7} textAnchor="middle" className="fill-muted-foreground"
-                    style={{ fontSize: 11, fontFamily: 'ui-monospace, monospace' }}>
-                    {label}
-                </text>
-            ) : null}
-        </g>
-    );
-}
-
-function Legend({ color, text }: { color: string; text: string }) {
-    return (
-        <span className="flex items-center gap-1.5">
-            <span className="inline-block h-2 w-2 rounded-sm" style={{ background: color }} />
-            {text}
-        </span>
-    );
 }

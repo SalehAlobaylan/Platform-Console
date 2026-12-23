@@ -2,15 +2,9 @@
 
 import { useEffect, useRef, useState } from 'react';
 import Link from '@/lib/console-link';
-import { Loader2 } from 'lucide-react';
+import { Download, Loader2 } from 'lucide-react';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import {
   Dialog,
@@ -26,6 +20,7 @@ import {
 } from '@/hooks/use-media-acquisition';
 import { useSystemControlLocale } from '@/hooks/use-system-control-locale';
 import { pipelineText } from '@/lib/systems/pods-pipeline';
+import { cn } from '@/lib/utils';
 import type { MediaAcquisitionConfig } from '@/lib/api/cms/media-acquisition';
 import type { MediaAcquisitionMode } from '@/types/platform/source';
 
@@ -35,7 +30,11 @@ const draftFrom = (value: MediaAcquisitionConfig): Draft => ({
   limit: String(value.pods_source_run_item_limit),
 });
 
-export function MediaAcquisitionSettingsCard() {
+export function MediaAcquisitionSettingsCard({
+  embedded = false,
+}: {
+  embedded?: boolean;
+} = {}) {
   const config = useMediaAcquisitionConfig();
   const update = useUpdateMediaAcquisitionConfig();
   const locale = useSystemControlLocale();
@@ -174,197 +173,245 @@ export function MediaAcquisitionSettingsCard() {
       : t('By request', 'عند الطلب');
 
   return (
-    <Card dir={locale === 'ar' ? 'rtl' : 'ltr'}>
-      <CardHeader>
-        <CardTitle>
-          {t('Episode processing default', 'المعالجة الافتراضية للحلقات')}
-        </CardTitle>
-        <CardDescription>
-          {t(
-            'Source checks save episode previews. Choose how sources without an exception process those episodes.',
-            'يحفظ فحص المصادر معاينات الحلقات. اختر طريقة معالجتها للمصادر التي ليس لها استثناء.'
-          )}
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-5">
-        {config.isPending ? (
-          <p role="status" className="text-sm text-muted-foreground">
-            {t('Loading processing settings…', 'جارٍ تحميل إعدادات المعالجة…')}
-          </p>
-        ) : (
-          <>
-            {config.isError && (
-              <p role="alert" className="text-sm text-destructive">
+    <section
+      dir={locale === 'ar' ? 'rtl' : 'ltr'}
+      className="flex flex-col justify-between overflow-hidden rounded-xl border border-border/80 bg-card"
+    >
+      <div>
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/60 bg-muted/15 px-4 py-3">
+          <div className="flex items-center gap-2">
+            <Download className="h-4 w-4 text-[#2CBAC6]" />
+            <div>
+              <h2 className="text-sm font-semibold text-foreground">
+                {t('Episode processing default', 'المعالجة الافتراضية للحلقات')}
+              </h2>
+              <p className="text-[11px] text-muted-foreground">
                 {t(
-                  'Current settings could not be checked. Your draft is preserved.',
-                  'تعذّر التحقق من الإعدادات الحالية. مسودتك محفوظة.'
-                )}{' '}
-                <button
-                  type="button"
-                  className="underline"
-                  onClick={() => config.refetch()}
-                >
-                  {t('Try again', 'حاول مجدداً')}
-                </button>
+                  'How sources without an exception process newly discovered previews.',
+                  'كيف تعالج المصادر بدون استثناء الحلقات المكتشفة حديثاً.'
+                )}
               </p>
-            )}
-            {baseline && (
-              <>
-                <fieldset
-                  disabled={unavailable || busy || !canManage}
-                  className="space-y-3"
-                >
-                  <legend className="mb-2 text-sm font-medium">
-                    {t('Process new episodes', 'معالجة الحلقات الجديدة')}
-                  </legend>
-                  {(['manual', 'automatic'] as const).map((mode) => (
-                    <label
-                      key={mode}
-                      className="flex min-h-11 cursor-pointer items-start gap-3 text-sm"
-                    >
-                      <input
-                        type="radio"
-                        name="pods-processing-default"
-                        value={mode}
-                        checked={draft.mode === mode}
-                        onChange={() => {
-                          setDraft({ ...draft, mode });
+            </div>
+          </div>
+          {baseline && (
+            <Badge
+              variant={baseline.default_mode === 'automatic' ? 'info' : 'secondary'}
+              className="h-5 whitespace-nowrap px-2 text-[10px]"
+            >
+              {modeName(baseline.default_mode)}
+            </Badge>
+          )}
+        </div>
+
+        <div className="space-y-4 p-4">
+          {config.isPending ? (
+            <p role="status" className="text-xs text-muted-foreground">
+              {t('Loading processing settings…', 'جارٍ تحميل إعدادات المعالجة…')}
+            </p>
+          ) : (
+            <>
+              {config.isError && (
+                <p role="alert" className="text-xs text-destructive">
+                  {t(
+                    'Current settings could not be checked. Your draft is preserved.',
+                    'تعذّر التحقق من الإعدادات الحالية. مسودتك محفوظة.'
+                  )}{' '}
+                  <button
+                    type="button"
+                    className="underline"
+                    onClick={() => config.refetch()}
+                  >
+                    {t('Try again', 'حاول مجدداً')}
+                  </button>
+                </p>
+              )}
+              {baseline && (
+                <>
+                  <fieldset
+                    disabled={unavailable || busy || !canManage}
+                    className="space-y-3"
+                  >
+                    <legend className="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                      {t('Process new episodes', 'معالجة الحلقات الجديدة')}
+                    </legend>
+                    <div className="grid gap-2 sm:grid-cols-2">
+                      {(['manual', 'automatic'] as const).map((mode) => {
+                        const selected = draft.mode === mode;
+                        return (
+                          <label
+                            key={mode}
+                            className={cn(
+                              'flex cursor-pointer items-start gap-2.5 rounded-lg border px-3 py-2.5 text-xs transition-colors',
+                              selected
+                                ? 'border-[#2CBAC6]/60 bg-[#2CBAC6]/[0.08]'
+                                : 'border-border/70 bg-background/40 hover:border-border hover:bg-muted/20'
+                            )}
+                          >
+                            <input
+                              type="radio"
+                              name="pods-processing-default"
+                              value={mode}
+                              checked={selected}
+                              onChange={() => {
+                                setDraft({ ...draft, mode });
+                                update.reset();
+                              }}
+                              className="mt-0.5 h-3.5 w-3.5 shrink-0 accent-[#2CBAC6] [color-scheme:light] dark:[color-scheme:dark]"
+                            />
+                            <span className="min-w-0">
+                              <span className="block font-semibold text-foreground">
+                                {modeName(mode)}
+                              </span>
+                              <span className="mt-0.5 block text-[11px] leading-snug text-muted-foreground">
+                                {mode === 'manual'
+                                  ? t(
+                                      'Keep previews until someone requests download and processing.',
+                                      'احتفظ بالمعاينات حتى يطلب أحد تنزيلها ومعالجتها.'
+                                    )
+                                  : t(
+                                      'Download and process eligible episodes after a source check.',
+                                      'تنزيل الحلقات المستوفية للشروط ومعالجتها بعد فحص المصدر.'
+                                    )}
+                              </span>
+                            </span>
+                          </label>
+                        );
+                      })}
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/60 pt-3">
+                      <div className="min-w-0 flex-1">
+                        <label
+                          className="block text-xs font-semibold text-foreground"
+                          htmlFor="pods-source-run-item-limit"
+                        >
+                          {t(
+                            'Max previews per source run',
+                            'الحد الأقصى للمعاينات لكل فحص مصدر'
+                          )}
+                        </label>
+                        <p
+                          id="pods-limit-help"
+                          className="mt-0.5 text-[11px] text-muted-foreground"
+                        >
+                          {t(
+                            '1–50 previews. Applies to new source runs; active runs keep their limit.',
+                            'من ١ إلى ٥٠ معاينة. يُطبّق على عمليات الفحص الجديدة؛ تحتفظ العمليات الجارية بحدودها.'
+                          )}
+                        </p>
+                      </div>
+                      <Input
+                        id="pods-source-run-item-limit"
+                        aria-describedby="pods-limit-help"
+                        aria-invalid={!valid}
+                        type="number"
+                        min={1}
+                        max={50}
+                        value={draft.limit}
+                        onChange={(event) => {
+                          setDraft({ ...draft, limit: event.target.value });
                           update.reset();
                         }}
-                        className="mt-0.5 h-4 w-4 shrink-0 accent-primary [color-scheme:light] dark:[color-scheme:dark]"
+                        className="h-8 w-20 bg-background/70 font-mono text-xs tabular-nums"
                       />
-                      <span>
-                        <span className="font-medium">{modeName(mode)}</span>
-                        <span className="mt-0.5 block text-muted-foreground">
-                          {mode === 'manual'
-                            ? t(
-                                'Keep previews until someone requests download and processing.',
-                                'احتفظ بالمعاينات حتى يطلب أحد تنزيلها ومعالجتها.'
-                              )
-                            : t(
-                                'Download and process eligible episodes after a source check.',
-                                'تنزيل الحلقات المستوفية للشروط ومعالجتها بعد فحص المصدر.'
-                              )}
-                        </span>
-                      </span>
-                    </label>
-                  ))}
-                  <div className="border-t pt-4">
-                    <label
-                      className="block text-sm font-medium"
-                      htmlFor="pods-source-run-item-limit"
-                    >
+                    </div>
+                  </fieldset>
+
+                  {!embedded && (
+                    <div className="space-y-1 border-t border-border/60 pt-3 text-xs text-muted-foreground">
+                      <p>
+                        {t(
+                          'Source exceptions are preserved. The Pods pipeline pause holds automatic and manual processing.',
+                          'تُحفظ استثناءات المصادر. إيقاف مسار بودز يوقف المعالجة التلقائية واليدوية.'
+                        )}{' '}
+                        <Link
+                          href="/platform/media/sources#pods-pipeline"
+                          className="underline underline-offset-4"
+                        >
+                          {t('Pipeline controls', 'التحكم بالمسار')}
+                        </Link>
+                      </p>
+                      <p>
+                        {t(
+                          'Chapter publication has its own policy.',
+                          'لنشر الفصول سياسة مستقلة.'
+                        )}{' '}
+                        <Link
+                          href="/platform/media/atomization?tab=policy"
+                          className="underline underline-offset-4"
+                        >
+                          {t('Publishing settings', 'إعدادات النشر')}
+                        </Link>
+                      </p>
+                    </div>
+                  )}
+
+                  {!canManage && (
+                    <p className="text-xs text-muted-foreground">
                       {t(
-                        'Max previews per source run',
-                        'الحد الأقصى للمعاينات لكل فحص مصدر'
-                      )}
-                    </label>
-                    <Input
-                      id="pods-source-run-item-limit"
-                      aria-describedby="pods-limit-help"
-                      aria-invalid={!valid}
-                      type="number"
-                      min={1}
-                      max={50}
-                      value={draft.limit}
-                      onChange={(event) => {
-                        setDraft({ ...draft, limit: event.target.value });
-                        update.reset();
-                      }}
-                      className="mt-2 w-28"
-                    />
-                    <p
-                      id="pods-limit-help"
-                      className="mt-2 text-xs text-muted-foreground"
-                    >
-                      {t(
-                        '1–50 previews. Applies to new source runs; active runs keep their limit.',
-                        'من ١ إلى ٥٠ معاينة. يُطبّق على عمليات الفحص الجديدة؛ تحتفظ العمليات الجارية بحدودها.'
+                        'View only. Your role cannot change processing settings.',
+                        'للعرض فقط. دورك لا يتيح تعديل إعدادات المعالجة.'
                       )}
                     </p>
-                  </div>
-                </fieldset>
-                <p className="text-sm text-muted-foreground">
-                  {t(
-                    'Source exceptions are preserved. The Pods pipeline pause holds automatic and manual processing.',
-                    'تُحفظ استثناءات المصادر. إيقاف مسار بودز يوقف المعالجة التلقائية واليدوية.'
-                  )}{' '}
-                  <Link
-                    href="/platform/media/sources#pods-pipeline"
-                    className="underline underline-offset-4"
-                  >
-                    {t('Pipeline controls', 'التحكم بالمسار')}
-                  </Link>
-                </p>
-                <p className="text-xs text-muted-foreground">
-                  {t(
-                    'Chapter publication has its own policy.',
-                    'لنشر الفصول سياسة مستقلة.'
-                  )}{' '}
-                  <Link
-                    href="/platform/media/atomization?tab=policy"
-                    className="underline underline-offset-4"
-                  >
-                    {t('Publishing settings', 'إعدادات النشر')}
-                  </Link>
-                </p>
-                {!canManage && (
-                  <p className="text-sm text-muted-foreground">
-                    {t(
-                      'View only. Your role cannot change processing settings.',
-                      'للعرض فقط. دورك لا يتيح تعديل إعدادات المعالجة.'
-                    )}
-                  </p>
-                )}
-                {changed && dirty && (
-                  <p role="status" className="text-sm text-warning">
-                    {t(
-                      'Saved settings changed while you were editing. Review the latest values before saving; your draft is preserved.',
-                      'تغيّرت الإعدادات المحفوظة أثناء التحرير. راجع أحدث القيم قبل الحفظ؛ مسودتك محفوظة.'
-                    )}
-                  </p>
-                )}
-                {update.isError && !review && (
-                  <p role="alert" className="text-sm text-destructive">
-                    {update.error.message}
-                  </p>
-                )}
-                <div className="flex flex-wrap items-center gap-3 border-t pt-4">
-                  <Button
-                    ref={saveRef}
-                    size="sm"
-                    disabled={
-                      !dirty || !valid || !canManage || unavailable || busy
-                    }
-                    onClick={() => void beginSave()}
-                  >
-                    {busy && (
-                      <Loader2
-                        aria-hidden="true"
-                        className="me-2 h-4 w-4 animate-spin"
-                      />
-                    )}
-                    {t('Save changes', 'حفظ التغييرات')}
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    disabled={!dirty || busy}
-                    onClick={discard}
-                  >
-                    {t('Discard changes', 'تجاهل التغييرات')}
-                  </Button>
-                  <span className="text-xs text-muted-foreground">
-                    {dirty
-                      ? t('Unsaved changes', 'تغييرات غير محفوظة')
-                      : `${t('Saved default', 'الإعداد الافتراضي المحفوظ')}: ${modeName(baseline.default_mode)}`}
-                  </span>
-                </div>
-              </>
-            )}
-          </>
-        )}
-      </CardContent>
+                  )}
+                  {changed && dirty && (
+                    <p role="status" className="text-xs text-amber-400">
+                      {t(
+                        'Saved settings changed while you were editing. Review the latest values before saving; your draft is preserved.',
+                        'تغيّرت الإعدادات المحفوظة أثناء التحرير. راجع أحدث القيم قبل الحفظ؛ مسودتك محفوظة.'
+                      )}
+                    </p>
+                  )}
+                  {update.isError && !review && (
+                    <p role="alert" className="text-xs text-destructive">
+                      {update.error.message}
+                    </p>
+                  )}
+                </>
+              )}
+            </>
+          )}
+        </div>
+      </div>
+
+      {baseline && (
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/60 bg-muted/15 px-4 py-2.5">
+          <span className="text-[11px] text-muted-foreground">
+            {dirty
+              ? t('Unsaved changes', 'تغييرات غير محفوظة')
+              : `${t('Saved default', 'الإعداد الافتراضي المحفوظ')}: ${modeName(baseline.default_mode)}`}
+          </span>
+          <div className="flex items-center gap-2">
+            <Button
+              size="sm"
+              variant="ghost"
+              className="h-7 text-xs"
+              disabled={!dirty || busy}
+              onClick={discard}
+            >
+              {t('Discard changes', 'تجاهل التغييرات')}
+            </Button>
+            <Button
+              ref={saveRef}
+              size="sm"
+              className="h-7 text-xs"
+              disabled={
+                !dirty || !valid || !canManage || unavailable || busy
+              }
+              onClick={() => void beginSave()}
+            >
+              {busy && (
+                <Loader2
+                  aria-hidden="true"
+                  className="me-1.5 h-3.5 w-3.5 animate-spin"
+                />
+              )}
+              {t('Save changes', 'حفظ التغييرات')}
+            </Button>
+          </div>
+        </div>
+      )}
+
       <Dialog
         open={Boolean(review)}
         onOpenChange={(open) => {
@@ -476,6 +523,6 @@ export function MediaAcquisitionSettingsCard() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </Card>
+    </section>
   );
 }

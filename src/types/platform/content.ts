@@ -60,6 +60,8 @@ export interface ContentItem {
         | 'failed'
         | 'reconciling';
     media_acquisition_phase?: string;
+    parent_content_item_id?: string;
+    child_count?: number;
 }
 
 export type TranscriptionJobStatus =
@@ -172,6 +174,7 @@ export interface ListContentParams {
     min_size_bytes?: number;
     max_size_bytes?: number;
     size_tracked?: 'tracked' | 'untracked' | 'all';
+    item_scope?: 'parents' | 'chapters' | 'all';
     /**
      * Published-date range as CMS operator filters, e.g.
      * ['gte:2026-01-01T00:00:00Z', 'lte:2026-01-31T23:59:59Z'] — serialized as

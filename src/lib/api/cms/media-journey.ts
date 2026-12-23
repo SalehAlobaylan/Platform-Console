@@ -8,9 +8,11 @@ export type JourneyAction = { code: string; step: string; enabled: boolean; reas
 export async function executeJourneyAction(code: string, id: string, generation?: number) {
     const registry: Record<string, { path: string; body: object }> = {
         download: { path: `/admin/media-acquisition/items/${id}/request`, body: {} },
+        hold_download: { path: `/admin/media-acquisition/items/${id}/hold`, body: {} },
         approve_transcript: { path: '/admin/transcription/jobs', body: { content_id: id, trigger_source: 'manual', force: false } },
         retry_atomization: { path: `/admin/media-atomization/parents/${id}/atomize`, body: {} },
         approve_transcript_for_use: { path: `/admin/content/${id}/transcript/approve`, body: {} },
+        archive: { path: '/admin/content/bulk-status', body: { ids: [id], to_status: 'ARCHIVED' } },
     };
     const action = registry[code];
     if (!action) throw new Error('Unsupported action; refresh the episode.');
@@ -38,7 +40,7 @@ export type JourneyPage<T> = { items: T[]; next_cursor: string };
 export const journeyKeys = { all: ['media-journey'] as const, detail: (id: string) => ['media-journey', 'detail', id] as const, drafts: (id: string) => ['media-journey', 'drafts', id] as const };
 const root = '/admin/media-atomization';
 export type PublishedUnit = MediaAtomizationFeedUnit & { chapter_start_ms?: number; chapter_end_ms?: number; publication_at?: string };
-export const fetchPublishedJourney = async (filters: AtomizationFilters, path: string, cursor?: string) => (await cmsClient.get<Envelope<JourneyPage<PublishedUnit> & { total: number; parent_count: number; updated_at: string }>>(`${root}/feed-units`, params({ source: filters.source, q: filters.q, path, cursor, view: 'list', limit: 25 }))).data;
+export const fetchPublishedJourney = async (filters: AtomizationFilters, path: string, cursor?: string) => (await cmsClient.get<Envelope<JourneyPage<PublishedUnit> & { total: number; parent_count: number; updated_at: string }>>(`${root}/feed-units`, params({ source: filters.source, q: filters.q, bucket: filters.bucket, path, cursor, view: 'list', limit: 25 }))).data;
 const params = (values: Record<string, string | undefined | number>) => Object.fromEntries(Object.entries(values).filter(([,v]) => v !== undefined && v !== 'all')) as Record<string, string | number>;
 export const fetchJourneyList = async (filters: AtomizationFilters, lane: string, cursor?: string) => (await cmsClient.get<Envelope<JourneyList>>(`${root}/pipeline`, params({ ...filters, lane, cursor, view: 'list', limit: 25 }))).data;
 export const fetchJourney = async (id: string) => (await cmsClient.get<Envelope<MediaJourney>>(`${root}/parents/${id}/journey`)).data;

@@ -5,6 +5,7 @@ import { podsAutomationKey } from '@/hooks/use-pods-automation';
 import {
     bulkRequestMediaAcquisition,
     getMediaAcquisitionConfig,
+    holdMediaAcquisition,
     requestMediaAcquisition,
     updateMediaAcquisitionConfig,
 } from '@/lib/api/cms/media-acquisition';
@@ -44,9 +45,25 @@ export function useRequestMediaAcquisition() {
         mutationFn: requestMediaAcquisition,
         onSuccess: (result) => {
             queryClient.invalidateQueries({ queryKey: contentKeys.lists() });
+            queryClient.invalidateQueries({ queryKey: ['media-atomization'] });
+            queryClient.invalidateQueries({ queryKey: ['media-journey'] });
             toast({ title: result.disposition === 'already_active' ? 'Media already active' : 'Download and processing queued', variant: 'success' });
         },
         onError: (error: Error) => toast({ title: 'Media acquisition rejected', description: error.message, variant: 'destructive' }),
+    });
+}
+
+export function useHoldMediaAcquisition() {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: holdMediaAcquisition,
+        onSuccess: (result) => {
+            queryClient.invalidateQueries({ queryKey: contentKeys.lists() });
+            queryClient.invalidateQueries({ queryKey: ['media-atomization'] });
+            queryClient.invalidateQueries({ queryKey: ['media-journey'] });
+            toast({ title: result.disposition === 'already_held' ? 'Episode already awaiting download' : 'Returned to Awaiting download', variant: 'success' });
+        },
+        onError: (error: Error) => toast({ title: 'Could not hold episode', description: error.message, variant: 'destructive' }),
     });
 }
 

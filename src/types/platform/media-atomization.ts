@@ -338,9 +338,13 @@ export interface MediaAtomizationPipelineItem {
     processing_generation?: number;
     last_progress_at?: string;
     primary_action: string;
-    allowed_actions?: Array<'inspect' | 'download' | 'approve_transcript' | 'review' | 'retry_atomization'>;
+    allowed_actions?: Array<'inspect' | 'download' | 'hold_download' | 'approve_transcript' | 'review' | 'retry_atomization' | 'archive'>;
     blocked_reason?: string;
     blocking_reason?: string;
+    deferred_failure_class?: string | null;
+    deferred_failure_summary?: string | null;
+    deferred_not_before_at?: string | null;
+    active_stage_attempt_count?: number;
     retryable?: boolean;
     action_href: string;
 }

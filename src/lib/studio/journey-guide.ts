@@ -129,6 +129,8 @@ export const journeyNextAction = (code: string, locale: JourneyLocale, step?: st
 export const journeyState = (state: string, locale: JourneyLocale) => locale === 'ar' ? ({ pending: 'لم يبدأ', queued: 'في الانتظار', blocked: 'محجوب بتبعية', claimed: 'استحوذ عليه عامل', running: 'قيد التنفيذ', verifying: 'يجري التحقق', waiting: 'بانتظار متطلب', completed: 'مكتمل', failed: 'فشل', reconciling: 'تجري التسوية', not_required: 'غير مطلوب', cancelled: 'ملغى' } as Record<string,string>)[state] ?? state : state.replaceAll('_',' ');
 export const journeyActionLabels: Record<string, [string,string]> = {
     download: ['Download & process','تنزيل ومعالجة'],
+    hold_download: ['Hold queue','إيقاف في الانتظار'],
+    archive: ['Archive','أرشفة'],
     approve_transcript: ['Generate transcript','توليد النص'],
     approve_transcript_for_use: ['Approve transcript for use','اعتماد النص للاستخدام'],
     retry_atomization: ['Retry planning and cutting','إعادة محاولة التخطيط والتقطيع'],

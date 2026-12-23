@@ -84,6 +84,7 @@ export function pipelineReviewKey(data: PodsAutomationStatus): string {
     data.tenant_id,
     data.can_manage,
     data.ready,
+    data.phase_singleton_enabled,
     data.active_sources,
     data.processing_mode,
     data.source_override_count,

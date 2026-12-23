@@ -44,26 +44,36 @@ export function TranscriptPanel({ segments, currentMs, onSeek, onEditSegment, se
     }, [activeIndex]);
 
     if (segments.length === 0) {
-        return <p className="text-sm text-muted-foreground">No transcript segments.</p>;
+        return (
+            <div className="rounded-lg border border-dashed border-border/80 bg-muted/15 px-4 py-8 text-center text-sm text-muted-foreground">
+                No transcript segments.
+            </div>
+        );
     }
 
     return (
         <div className="space-y-2">
             <div className="flex items-center gap-2">
                 <div className="relative flex-1">
-                    <Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+                    <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
                     <Input
                         ref={searchInputRef}
                         value={query}
                         onChange={(e) => setQuery(e.target.value)}
-                        placeholder="Search transcript"
-                        className="h-8 pl-8"
+                        placeholder="Search transcript (/)"
+                        className="h-8 bg-background/70 pl-8 text-xs"
                     />
                 </div>
+                {normalizedQuery && (
+                    <span className="shrink-0 font-mono text-[11px] text-muted-foreground tabular-nums">
+                        {visibleSegments.length}/{segments.length}
+                    </span>
+                )}
                 <Button
                     type="button"
                     size="sm"
                     variant="outline"
+                    className="h-8 px-2.5"
                     onClick={() => {
                         if (activeIndex >= 0) {
                             onSeek(segments[activeIndex].start * 1000);
@@ -76,7 +86,7 @@ export function TranscriptPanel({ segments, currentMs, onSeek, onEditSegment, se
                     <Crosshair className="h-3.5 w-3.5" />
                 </Button>
             </div>
-            <div className="max-h-[60vh] space-y-0.5 overflow-y-auto rounded-md border p-2">
+            <div className="max-h-[64vh] space-y-0.5 overflow-y-auto rounded-lg border border-border/70 bg-muted/15 p-2">
                 {visibleSegments.length === 0 && (
                     <p className="py-6 text-center text-sm text-muted-foreground">No transcript matches.</p>
                 )}
@@ -88,14 +98,19 @@ export function TranscriptPanel({ segments, currentMs, onSeek, onEditSegment, se
                             key={i}
                             ref={isActive ? activeRef : undefined}
                             className={cn(
-                                'group flex gap-2 rounded px-2 py-1 text-sm',
-                                isActive && 'bg-primary/10'
+                                'group flex gap-2.5 rounded-md border-l-2 px-2.5 py-1.5 text-sm transition-colors',
+                                isActive
+                                    ? 'border-l-[#2CBAC6] bg-[#2CBAC6]/10'
+                                    : 'border-l-transparent hover:bg-muted/40'
                             )}
                         >
                             <button
                                 type="button"
                                 onClick={() => onSeek(seg.start * 1000)}
-                                className="shrink-0 pt-0.5 font-mono text-xs text-muted-foreground hover:text-foreground tabular-nums"
+                                className={cn(
+                                    'shrink-0 pt-0.5 font-mono text-[11px] tabular-nums transition-colors',
+                                    isActive ? 'font-semibold text-[#2CBAC6]' : 'text-muted-foreground hover:text-foreground'
+                                )}
                             >
                                 {formatMs(seg.start * 1000)}
                             </button>
@@ -109,11 +124,11 @@ export function TranscriptPanel({ segments, currentMs, onSeek, onEditSegment, se
                                         setEditing(null);
                                     }}
                                     rows={2}
-                                    className="flex-1 resize-none rounded border bg-background p-1 text-sm"
+                                    className="flex-1 resize-none rounded-md border border-[#2CBAC6]/50 bg-background p-1.5 text-sm focus:outline-none"
                                 />
                             ) : (
                                 <>
-                                    <span className="flex-1 leading-snug" dir="auto">
+                                    <span className="flex-1 leading-relaxed" dir="auto">
                                         {seg.text}
                                     </span>
                                     <button

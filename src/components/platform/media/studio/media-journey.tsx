@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import Link from '@/lib/console-link';
 import { usePathname, useRouter, useSearchParams } from '@/lib/navigation';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
-import { CheckCircle2, Circle, Clock3, ExternalLink, Search, List, Columns3, Waves } from 'lucide-react';
+import { CheckCircle2, Circle, Clock3, ExternalLink, Search, List, Columns3, Waves, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -56,18 +56,18 @@ export function useEpisodeJourney(id: string) {
     return useQuery({ queryKey: journeyKeys.detail(id), queryFn: () => fetchJourney(id), refetchInterval: q => q.state.data?.steps.some(s => s.state === 'running' || s.state === 'queued') ? 5_000 : q.state.data?.steps.find(s => s.key === 'published')?.state === 'completed' ? 60_000 : 30_000, refetchIntervalInBackground: false, staleTime: 5_000 });
 }
 
-export function EpisodeJourney({ id, actions }: { id: string; actions?: (item: MediaAtomizationPipelineItem) => React.ReactNode }) {
+export function EpisodeJourney({ id, actions, onClose, hideOpenLink = false }: { id: string; actions?: (item: MediaAtomizationPipelineItem) => React.ReactNode; onClose?: () => void; hideOpenLink?: boolean }) {
     const locale = useJourneyLocale(); const params = useSearchParams(); const pathname = usePathname();
     const [chaptersOpen, setChaptersOpen] = useState(false); const [historyOpen, setHistoryOpen] = useState(false);
     const query = useEpisodeJourney(id);
     const data = query.data;
     const currentStep = data?.steps.find(step => ['running', 'failed', 'reconciling'].includes(step.state)) ?? data?.steps.find(step => step.required && !['completed', 'not_required'].includes(step.state));
     return <section className="min-w-0 space-y-4 rounded-md border bg-card p-4" aria-label="Episode journey" dir={locale === 'ar' ? 'rtl' : 'ltr'}>
-        {query.isPending && <p>Loading episode journey…</p>}
+        {query.isPending && <p className="text-sm text-muted-foreground">Loading episode journey…</p>}
         {query.isError && <p role="alert" className="text-sm text-destructive">{query.error.message}{data ? ` · Showing the last successful snapshot (${new Date(query.dataUpdatedAt).toLocaleTimeString()})` : ''}</p>}
         {data && <>
             {data.progress_unavailable && <p role="status" className="text-sm text-muted-foreground">{locale === 'ar' ? 'تفاصيل توقيت التقدم غير متاحة مؤقتاً. هذا لا يعني توقف العمل، وتبقى الإجراءات الصالحة متاحة.' : 'Progress timing is temporarily unavailable. This does not mean work stopped; valid actions remain available.'}</p>}
-            <header className="flex items-start justify-between gap-3 border-b pb-4"><div className="min-w-0"><h2 className="text-lg font-semibold leading-snug" dir="auto">{data.parent.title}</h2><p className="mt-2 flex items-center gap-2 text-xs text-muted-foreground"><Clock3 className="h-3.5 w-3.5" />{formatEpisodeDuration(data.parent.duration_sec)} · {locale === 'ar' ? 'تحديث' : 'Updated'} {new Date(query.dataUpdatedAt).toLocaleTimeString()}</p></div><Link className="inline-flex shrink-0 items-center gap-1 rounded-md border px-3 py-2 text-xs text-primary" href={`${pathname}?tab=studio&item=${data.parent.id}`}>{locale === 'ar' ? 'فتح الحلقة' : 'Open episode'}<ExternalLink className="h-3.5 w-3.5" /></Link></header>
+            <header className="flex items-start justify-between gap-3 border-b pb-4"><div className="min-w-0"><h2 className="text-lg font-semibold leading-snug" dir="auto">{data.parent.title}</h2><p className="mt-2 flex items-center gap-2 text-xs text-muted-foreground"><Clock3 className="h-3.5 w-3.5" />{formatEpisodeDuration(data.parent.duration_sec)} · {locale === 'ar' ? 'تحديث' : 'Updated'} {new Date(query.dataUpdatedAt).toLocaleTimeString()}</p></div><div className="flex shrink-0 items-center gap-1.5">{!hideOpenLink && <Link className="inline-flex shrink-0 items-center gap-1 rounded-md border px-3 py-1.5 text-xs text-primary hover:bg-muted/40" href={`${pathname}?tab=studio&item=${data.parent.id}`}>{locale === 'ar' ? 'فتح الحلقة' : 'Open episode'}<ExternalLink className="h-3.5 w-3.5" /></Link>}{onClose && <Button type="button" size="sm" variant="ghost" className="h-8 w-8 p-0 text-muted-foreground hover:text-foreground" aria-label={locale === 'ar' ? 'إغلاق' : 'Close episode journey'} onClick={onClose}><X className="h-4 w-4" /></Button>}</div></header>
             <details className="text-sm"><summary className="cursor-pointer text-muted-foreground">{locale === 'ar' ? 'إعدادات الحلقة ومصدر النص' : 'Episode settings and transcript source'}</summary><div className="space-y-2 pt-3">
             <p className="text-sm">{locale === 'ar' ? 'التنزيل' : 'Acquisition'}: {data.acquisition_mode} · {locale === 'ar' ? 'التفريغ المولّد' : 'Generated STT'}: {data.auto_stt_enabled ? 'automatic' : 'manual'}</p>
             <p className="text-xs text-muted-foreground">{locale === 'ar' ? 'مصدر إعداد التنزيل' : 'Acquisition setting source'}: {data.acquisition_policy_source ?? 'unavailable'} · <Link className="underline" href="/platform/media/atomization?tab=policy">{locale === 'ar' ? 'السياسات' : 'Policies'}</Link></p>
@@ -99,37 +99,73 @@ function formatEpisodeDuration(seconds?: number | null) {
     return h ? `${h}:${String(m).padStart(2, '0')}:${s}` : `${m}:${s}`;
 }
 
-export function MediaJourneyList({ filters, actions }: { filters: AtomizationFilters; actions: (item: MediaAtomizationPipelineItem) => React.ReactNode }) {
+export function MediaJourneyList({ filters, actions, embedded = false }: { filters: AtomizationFilters; actions: (item: MediaAtomizationPipelineItem) => React.ReactNode; embedded?: boolean }) {
     const locale = useJourneyLocale(); const ar = locale === 'ar';
     const router = useRouter(); const params = useSearchParams(); const pathname = usePathname();
     const lane = params.get('lane') ?? 'all'; const id = params.get('item');
     const query = useInfiniteQuery({ queryKey: [...journeyKeys.all, 'list', filters, lane], queryFn: ({ pageParam }) => fetchJourneyList(filters, lane, pageParam), initialPageParam: undefined as string | undefined, getNextPageParam: page => page.next_cursor || undefined, refetchInterval: q => q.state.data?.pages.some(page => page.items.some(item => [item.atomization_stage_state, item.media_stage_state, item.transcript_stage_state].some(state => ['queued', 'claimed', 'running', 'verifying'].includes(state ?? '')))) ? 5_000 : lane === 'published' ? 60_000 : 30_000, refetchIntervalInBackground: false, staleTime: 5_000 });
     const update = (key: string, value: string) => { const next = new URLSearchParams(params.toString()); next.set(key, value); router.push(`${pathname}?${next}`, { scroll: false }); };
+    const clearItem = () => { const next = new URLSearchParams(params.toString()); next.delete('item'); const qs = next.toString(); router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false }); };
     const first = query.data?.pages[0];
     const rows = [...new Map(query.data?.pages.flatMap(page => page.items).map(item => [item.id, item]) ?? []).values()];
-    return <div className="space-y-4" dir={ar ? 'rtl' : 'ltr'}>
-        <section className="rounded-md border bg-card"><header className="flex flex-wrap items-center justify-between gap-3 border-b px-4 py-3"><div><h2 className="flex items-center gap-2 text-base font-semibold"><Waves className="h-4 w-4 text-primary" />{ar ? 'رحلة معالجة الحلقات' : 'Atomization workflow'}</h2><p className="mt-1 text-sm text-muted-foreground">{ar ? 'تابع الحلقات من التنزيل إلى النشر. اختر حلقة لعرض رحلتها والإجراء التالي.' : 'Manage episodes from download to publication. Select an episode to view its journey and take the next action.'}</p></div><MediaJourneyGuide /></header>
-        <nav className="flex gap-2 overflow-x-auto p-3" aria-label="Workflow stages"><Button size="sm" variant={lane === 'all' ? 'default' : 'outline'} onClick={() => update('lane', 'all')}>{ar ? 'الكل' : 'All'}<span className="ms-2 rounded bg-background/20 px-1.5 py-0.5 text-xs">{first?.counts.reduce((total,c) => total+c.count,0) ?? '—'}</span></Button>{first?.counts.map(count => <Button key={count.key} className="shrink-0" size="sm" variant={lane === count.key ? 'default' : 'outline'} onClick={() => update('lane', count.key)}>{journeyLane(count.key, count.label, locale)}<span className="ms-2 rounded bg-muted px-1.5 py-0.5 text-xs text-foreground">{count.count}</span></Button>)}</nav></section>
+    const stagePills = (
+        <nav className={`flex flex-wrap items-center gap-1.5 ${embedded ? '' : 'p-2.5'}`} aria-label="Workflow stages">
+            <Button size="sm" className="h-7 shrink-0 rounded-full px-3 text-xs" variant={lane === 'all' ? 'default' : 'outline'} onClick={() => update('lane', 'all')}>
+                {ar ? 'الكل' : 'All'}
+                <span className="ms-1.5 rounded-full bg-background/20 px-1.5 py-0.5 font-mono text-[10px] tabular-nums">{first?.counts.reduce((total,c) => total+c.count,0) ?? '—'}</span>
+            </Button>
+            {first?.counts.map(count => (
+                <Button key={count.key} className={`h-7 shrink-0 rounded-full px-3 text-xs ${count.count === 0 && lane !== count.key ? 'opacity-55' : ''}`} size="sm" variant={lane === count.key ? 'default' : 'outline'} onClick={() => update('lane', count.key)}>
+                    {journeyLane(count.key, count.label, locale)}
+                    <span className="ms-1.5 rounded-full bg-muted px-1.5 py-0.5 font-mono text-[10px] tabular-nums text-foreground">{count.count}</span>
+                </Button>
+            ))}
+        </nav>
+    );
+    return <div className="space-y-3" dir={ar ? 'rtl' : 'ltr'}>
+        {embedded ? stagePills : (
+            <section className="rounded-md border bg-card">
+                <header className="flex flex-wrap items-center justify-between gap-3 border-b px-4 py-3">
+                    <div>
+                        <h2 className="flex items-center gap-2 text-base font-semibold"><Waves className="h-4 w-4 text-primary" />{ar ? 'رحلة معالجة الحلقات' : 'Atomization workflow'}</h2>
+                        <p className="mt-1 text-sm text-muted-foreground">{ar ? 'تابع الحلقات من التنزيل إلى النشر. اختر حلقة لعرض رحلتها والإجراء التالي.' : 'Manage episodes from download to publication. Select an episode to view its journey and take the next action.'}</p>
+                    </div>
+                    <MediaJourneyGuide />
+                </header>
+                {stagePills}
+            </section>
+        )}
         {first?.progress_unavailable && <p role="status" className="text-sm text-muted-foreground">{ar ? 'توقيتات التقدم غير متاحة مؤقتاً؛ حالات الحلقات وإجراءاتها متاحة.' : 'Progress timestamps are temporarily unavailable; episode states and actions remain available.'}</p>}
         {query.isError && <p role="alert" className="text-sm text-destructive">{query.error.message} {first && 'Showing cached episodes.'}</p>}
-        <div className="grid items-start gap-3 xl:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
+        <div className={id ? 'grid items-start gap-3 xl:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]' : 'grid items-start gap-3'}>
             <section className="min-w-0 overflow-hidden rounded-md border bg-card" aria-label="Episodes">
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b p-3"><form className="relative min-w-48 flex-1" onSubmit={event => { event.preventDefault(); update('q', String(new FormData(event.currentTarget).get('q') ?? '')); }}><Search className="absolute start-3 top-2.5 h-4 w-4 text-muted-foreground" /><input key={filters.q} name="q" aria-label={ar ? 'بحث الحلقات' : 'Search episodes'} defaultValue={filters.q ?? ''} placeholder={ar ? 'بحث الحلقات…' : 'Search episodes…'} className="h-9 w-full rounded-md border bg-background pe-3 ps-9 text-sm" /></form><div className="flex shrink-0 gap-1"><Button size="sm" aria-pressed><List className="me-1.5 h-4 w-4" />{ar ? 'قائمة' : 'List'}</Button><Button size="sm" variant="outline" onClick={() => update('view','board')}><Columns3 className="me-1.5 h-4 w-4" />{ar ? 'لوحة' : 'Board'}</Button></div></div>
-                {query.isPending && <p className="p-4">{ar ? 'جارٍ تحميل الحلقات…' : 'Loading episodes…'}</p>}
-                {!query.isPending && !query.isError && rows.length === 0 && <p className="p-4 text-muted-foreground">{ar ? 'لا توجد حلقات في هذه المرحلة.' : 'No episodes in this stage.'}</p>}
-                <div className="overflow-x-auto"><table className="w-full min-w-[610px] table-fixed text-sm"><thead className="border-b text-xs text-muted-foreground"><tr><th className="w-[35%] px-4 py-3 text-start font-medium">{ar ? 'العنوان' : 'Title'}</th><th className="w-[15%] px-2 py-3 text-start font-medium">{ar ? 'المصدر' : 'Source'}</th><th className="w-[12%] px-2 py-3 text-start font-medium">{ar ? 'المدة' : 'Duration'}</th><th className="w-[16%] px-2 py-3 text-start font-medium">{ar ? 'الحالة' : 'Status'}</th><th className="w-[22%] px-2 py-3 text-start font-medium">{ar ? 'الإجراء التالي' : 'Next action'}</th></tr></thead><tbody>
+                {!embedded && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b p-3">
+                        <form className="relative min-w-48 flex-1" onSubmit={event => { event.preventDefault(); update('q', String(new FormData(event.currentTarget).get('q') ?? '')); }}>
+                            <Search className="absolute start-3 top-2.5 h-4 w-4 text-muted-foreground" />
+                            <input key={filters.q} name="q" aria-label={ar ? 'بحث الحلقات' : 'Search episodes'} defaultValue={filters.q ?? ''} placeholder={ar ? 'بحث الحلقات…' : 'Search episodes…'} className="h-9 w-full rounded-md border bg-background pe-3 ps-9 text-sm" />
+                        </form>
+                        <div className="flex shrink-0 gap-1">
+                            <Button size="sm" aria-pressed><List className="me-1.5 h-4 w-4" />{ar ? 'قائمة' : 'List'}</Button>
+                            <Button size="sm" variant="outline" onClick={() => update('view','board')}><Columns3 className="me-1.5 h-4 w-4" />{ar ? 'لوحة' : 'Board'}</Button>
+                        </div>
+                    </div>
+                )}
+                {query.isPending && <p className="p-4 text-sm text-muted-foreground">{ar ? 'جارٍ تحميل الحلقات…' : 'Loading episodes…'}</p>}
+                {!query.isPending && !query.isError && rows.length === 0 && <p className="p-4 text-sm text-muted-foreground">{ar ? 'لا توجد حلقات في هذه المرحلة.' : 'No episodes in this stage.'}</p>}
+                <div className="overflow-x-auto"><table className="w-full min-w-[680px] text-sm"><thead className="border-b text-xs text-muted-foreground"><tr><th className="w-[38%] px-4 py-3 text-start font-medium">{ar ? 'العنوان' : 'Title'}</th><th className="w-[16%] px-3 py-3 text-start font-medium">{ar ? 'المصدر' : 'Source'}</th><th className="w-[10%] px-3 py-3 text-start font-medium">{ar ? 'المدة' : 'Duration'}</th><th className="w-[15%] px-3 py-3 text-start font-medium">{ar ? 'الحالة' : 'Status'}</th><th className="w-[21%] px-3 py-3 text-start font-medium">{ar ? 'الإجراء التالي' : 'Next action'}</th></tr></thead><tbody>
                 {rows.map(item => <tr key={item.id} aria-selected={id === item.id} className={`border-b transition-colors hover:bg-muted/40 ${id === item.id ? 'bg-primary/15' : ''}`}>
-                    <td className="px-4 py-3"><button type="button" aria-pressed={id === item.id} className="w-full text-start font-medium leading-5 focus-visible:outline focus-visible:outline-2" onClick={() => update('item', item.id)}><span className="line-clamp-2" dir="auto">{item.title}</span></button>{(item.latest_error || item.blocking_reason) && <details className="mt-1 text-xs text-muted-foreground"><summary className="cursor-pointer">{ar ? 'سبب الحالة' : 'Why this status?'}</summary><p className="mt-1 break-words">{item.latest_error ?? item.blocking_reason}</p><p className="mt-1">{item.last_progress_at ? new Date(item.last_progress_at).toLocaleString() : (ar ? 'لا يوجد تقدم مؤكد مسجل' : 'No confirmed progress recorded')}</p></details>}</td>
-                    <td className="px-2 py-3 text-xs text-muted-foreground"><span dir="auto" className="line-clamp-2">{item.source_name ?? '—'}</span></td>
-                    <td className="px-2 py-3 text-xs tabular-nums text-muted-foreground">{formatEpisodeDuration(item.duration_sec)}</td>
-                    <td className="px-2 py-3"><Badge variant={item.lane === 'published' ? 'success' : item.lane === 'failed' ? 'destructive' : item.lane === 'review' ? 'warning' : 'secondary'} className="text-[11px] leading-4">{journeyLane(item.lane ?? 'unknown', first?.counts.find(c => c.key === item.lane)?.label ?? item.lane ?? (ar ? 'غير معروف' : 'Unknown'), locale)}</Badge></td>
-                    <td className="px-2 py-3 [&_button]:h-auto [&_button]:min-h-8 [&_button]:whitespace-normal [&_button]:px-2 [&_button]:text-xs [&_a]:text-xs">{actions(item)}</td>
+                    <td className="px-4 py-3"><button type="button" aria-pressed={id === item.id} className="w-full text-start font-medium leading-5 hover:text-primary focus-visible:outline focus-visible:outline-2" onClick={() => id === item.id ? clearItem() : update('item', item.id)}><span className="line-clamp-2" dir="auto">{item.title}</span></button>{(item.latest_error || item.blocking_reason) && <details className="mt-1 text-xs text-muted-foreground"><summary className="cursor-pointer">{ar ? 'سبب الحالة' : 'Why this status?'}</summary><p className="mt-1 break-words">{item.latest_error ?? item.blocking_reason}</p><p className="mt-1">{item.last_progress_at ? new Date(item.last_progress_at).toLocaleString() : (ar ? 'لا يوجد تقدم مؤكد مسجل' : 'No confirmed progress recorded')}</p></details>}</td>
+                    <td className="px-3 py-3 text-xs text-muted-foreground"><span dir="auto" className="line-clamp-2">{item.source_name ?? '—'}</span></td>
+                    <td className="px-3 py-3 text-xs tabular-nums whitespace-nowrap text-muted-foreground">{formatEpisodeDuration(item.duration_sec)}</td>
+                    <td className="px-3 py-3"><Badge variant={item.lane === 'published' ? 'success' : item.lane === 'failed' ? 'destructive' : item.lane === 'review' ? 'warning' : 'secondary'} className="whitespace-nowrap text-[11px] leading-4">{journeyLane(item.lane ?? 'unknown', first?.counts.find(c => c.key === item.lane)?.label ?? item.lane ?? (ar ? 'غير معروف' : 'Unknown'), locale)}</Badge></td>
+                    <td className="px-3 py-3">{actions(item)}</td>
                 </tr>)}
                 </tbody></table></div>
-                {first && <footer className="flex items-center justify-between gap-3 p-4 text-sm"><span>{ar ? `${rows.length} معروضة · ${first.total} حلقة` : `${rows.length} shown · ${first.total} episodes`}</span>{query.hasNextPage && <Button size="sm" variant="outline" disabled={query.isFetchingNextPage} onClick={() => void query.fetchNextPage()}>{ar ? 'تحميل المزيد' : 'Load more'}</Button>}</footer>}
-                {first && <p className="px-4 pb-3 text-xs text-muted-foreground">{ar ? 'آخر لقطة' : 'Snapshot'}: {new Date(first.updated_at).toLocaleTimeString()}</p>}
+                {first && <footer className="flex items-center justify-between gap-3 p-3 text-xs text-muted-foreground"><span>{ar ? `${rows.length} معروضة · ${first.total} حلقة` : `${rows.length} shown · ${first.total} episodes`}{!id && ` · ${ar ? 'اضغط على عنوان حلقة لعرض رحلتها' : 'Click an episode title to inspect its journey'}`}</span>{query.hasNextPage && <Button size="sm" variant="outline" disabled={query.isFetchingNextPage} onClick={() => void query.fetchNextPage()}>{ar ? 'تحميل المزيد' : 'Load more'}</Button>}</footer>}
+                {!embedded && first && <p className="px-4 pb-3 text-xs text-muted-foreground">{ar ? 'آخر لقطة' : 'Snapshot'}: {new Date(first.updated_at).toLocaleTimeString()}</p>}
             </section>
-            {id ? <EpisodeJourney key={id} id={id} actions={actions} /> : <p className="rounded-md border border-dashed p-6 text-sm text-muted-foreground">{ar ? 'اختر حلقة لمتابعة رحلتها والإجراء التالي.' : 'Select an episode to follow its journey and see the next action.'}</p>}
+            {id && <EpisodeJourney key={id} id={id} actions={actions} onClose={clearItem} />}
         </div>
     </div>;
 }

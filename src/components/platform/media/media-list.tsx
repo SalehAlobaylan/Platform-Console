@@ -18,10 +18,12 @@ import {
   List,
   Loader2,
   MoreHorizontal,
+  PauseCircle,
   Play,
   RefreshCw,
   RotateCcw,
   Rss,
+  Scissors,
   Search,
   ShieldCheck,
   Sparkles,
@@ -79,6 +81,8 @@ import {
 import { listSourceNames } from '@/lib/api/cms/content';
 import {
   useBulkRequestMediaAcquisition,
+  useHoldMediaAcquisition,
+  useMediaAcquisitionConfig,
   useRequestMediaAcquisition,
 } from '@/hooks/use-media-acquisition';
 import {
@@ -124,6 +128,14 @@ const STT_ESTIMATED_COST_PER_HOUR_USD = 0.26;
 const MB = 1024 * 1024;
 const GB = 1024 * MB;
 const LARGE_MEDIA_WARNING_BYTES = 500 * MB;
+
+type ItemScope = 'parents' | 'chapters' | 'all';
+
+const ITEM_SCOPE_OPTIONS: { value: ItemScope; label: string }[] = [
+  { value: 'parents', label: 'Episodes' },
+  { value: 'chapters', label: 'Chapters' },
+  { value: 'all', label: 'All' },
+];
 
 const STATUS_OPTIONS: (ContentStatus | 'all')[] = [
   'all',
@@ -343,6 +355,10 @@ export function MediaList({ type }: { type: ContentType }) {
     const raw = Number(readUrlParam('page'));
     return Number.isInteger(raw) && raw >= 1 ? raw : 1;
   });
+  const [itemScope, setItemScope] = useState<ItemScope>(() => {
+    const v = readUrlParam('scope');
+    return v === 'chapters' || v === 'all' ? v : 'parents';
+  });
   const [searchInput, setSearchInput] = useState(() => readUrlParam('q') ?? '');
   const [search, setSearch] = useState(() => (readUrlParam('q') ?? '').trim());
   const [status, setStatus] = useState<ContentStatus | 'all'>(() => {
@@ -420,7 +436,9 @@ export function MediaList({ type }: { type: ContentType }) {
   });
   const deleteByIds = useDeleteContentByIds();
   const requestAcquisition = useRequestMediaAcquisition();
+  const holdAcquisition = useHoldMediaAcquisition();
   const bulkRequestAcquisition = useBulkRequestMediaAcquisition();
+  const acquisitionConfig = useMediaAcquisitionConfig();
 
   const activeBatch = activeBatches?.data[0];
 
@@ -438,6 +456,7 @@ export function MediaList({ type }: { type: ContentType }) {
     setSelected(new Set());
   }, [
     type,
+    itemScope,
     search,
     status,
     captionFilter,
@@ -460,6 +479,7 @@ export function MediaList({ type }: { type: ContentType }) {
       if (!val || val === def) url.searchParams.delete(k);
       else url.searchParams.set(k, val);
     };
+    setOrDel('scope', itemScope, 'parents');
     setOrDel('q', search);
     setOrDel('status', status, 'all');
     setOrDel('caption', captionFilter, 'all');
@@ -476,6 +496,7 @@ export function MediaList({ type }: { type: ContentType }) {
     setOrDel('page', page > 1 ? String(page) : '');
     window.history.replaceState(window.history.state, '', url);
   }, [
+    itemScope,
     search,
     status,
     captionFilter,
@@ -518,6 +539,7 @@ export function MediaList({ type }: { type: ContentType }) {
   const contentFilters = useMemo<ListContentParams>(
     () => ({
       type,
+      item_scope: itemScope === 'all' ? undefined : itemScope,
       search: search || undefined,
       published_at: publishedRange.length ? publishedRange : undefined,
       status: status === 'all' ? undefined : status,
@@ -541,6 +563,7 @@ export function MediaList({ type }: { type: ContentType }) {
     }),
     [
       type,
+      itemScope,
       search,
       publishedRange,
       status,
@@ -838,6 +861,7 @@ export function MediaList({ type }: { type: ContentType }) {
     const state = captionStateOf(item);
     const hasMedia = !!item.media_url;
     const isReT = state === 'stt_done' || state === 'youtube_human';
+    const studioItemId = item.parent_content_item_id || item.id;
     return (
       <DropdownMenu>
         <DropdownMenuTrigger
@@ -858,7 +882,7 @@ export function MediaList({ type }: { type: ContentType }) {
           </DropdownMenuItem>
           <DropdownMenuItem
             onClick={() =>
-              router.push(`/platform/media/atomization?tab=studio&item=${item.id}`)
+              router.push(`/platform/media/atomization?tab=studio&item=${studioItemId}`)
             }
           >
             <Clapperboard className="me-2 h-4 w-4" /> Open in Media Studio
@@ -866,6 +890,14 @@ export function MediaList({ type }: { type: ContentType }) {
           {item.media_acquisition_state === 'awaiting_download' && (
             <DropdownMenuItem onClick={() => setAcquisitionConfirm([item])}>
               <Download className="me-2 h-4 w-4" /> Download &amp; process
+            </DropdownMenuItem>
+          )}
+          {item.media_acquisition_state === 'queued' && (
+            <DropdownMenuItem
+              disabled={holdAcquisition.isPending}
+              onClick={() => holdAcquisition.mutate(item.id)}
+            >
+              <PauseCircle className="me-2 h-4 w-4" /> Hold queue
             </DropdownMenuItem>
           )}
           <DropdownMenuItem
@@ -914,6 +946,9 @@ export function MediaList({ type }: { type: ContentType }) {
       ['queued', 'running', 'failed', 'writeback_failed'].includes(job.status);
     const isSelected = selected.has(item.id);
     const sizeText = formatMediaBytes(item.file_size_bytes, '');
+    const studioItemId = item.parent_content_item_id || item.id;
+    const isAwaitingDownload =
+      item.media_acquisition_state === 'awaiting_download';
 
     return (
       <div
@@ -925,7 +960,7 @@ export function MediaList({ type }: { type: ContentType }) {
       >
         <div className="relative aspect-video w-full overflow-hidden bg-muted">
           <Link
-            href={`/platform/media/atomization?tab=studio&item=${item.id}`}
+            href={`/platform/media/atomization?tab=studio&item=${studioItemId}`}
             className="absolute inset-0"
           >
             {item.thumbnail_url ? (
@@ -972,14 +1007,21 @@ export function MediaList({ type }: { type: ContentType }) {
             )}
           </div>
 
-          {item.status !== 'READY' && (
+          {isAwaitingDownload ? (
+            <Badge
+              variant="info"
+              className="pointer-events-none absolute bottom-2 start-2"
+            >
+              Awaiting download
+            </Badge>
+          ) : item.status !== 'READY' ? (
             <Badge
               variant={CONTENT_STATUS_VARIANTS[item.status]}
               className="pointer-events-none absolute bottom-2 start-2"
             >
               {CONTENT_STATUS_LABELS[item.status]}
             </Badge>
-          )}
+          ) : null}
 
           {/* Clean combined bottom-right duration + size chip */}
           <span
@@ -997,12 +1039,12 @@ export function MediaList({ type }: { type: ContentType }) {
 
         <div className="flex flex-1 flex-col gap-1.5 p-3.5">
           <Link
-            href={`/platform/media/atomization?tab=studio&item=${item.id}`}
+            href={`/platform/media/atomization?tab=studio&item=${studioItemId}`}
             dir="auto"
             title={item.title}
             className="line-clamp-2 text-sm font-medium leading-snug text-foreground hover:text-primary hover:underline"
           >
-            {item.title || '(untitled)'}
+            <bdi dir="auto">{item.title || '(untitled)'}</bdi>
           </Link>
           {item.source_name && (
             <span className="truncate text-xs text-muted-foreground">
@@ -1010,7 +1052,7 @@ export function MediaList({ type }: { type: ContentType }) {
             </span>
           )}
 
-          {item.media_acquisition_state === 'awaiting_download' && (
+          {isAwaitingDownload && (
             <Button
               size="sm"
               className="mt-1 w-full"
@@ -1019,11 +1061,42 @@ export function MediaList({ type }: { type: ContentType }) {
               <Download className="me-1.5 h-3.5 w-3.5" /> Download &amp; process
             </Button>
           )}
+          {item.media_acquisition_state === 'queued' && (
+            <Button
+              size="sm"
+              variant="outline"
+              className="mt-1 w-full"
+              disabled={holdAcquisition.isPending}
+              onClick={() => holdAcquisition.mutate(item.id)}
+            >
+              <PauseCircle className="me-1.5 h-3.5 w-3.5" /> Hold queue
+            </Button>
+          )}
 
           <div className="mt-auto flex flex-wrap items-center gap-1 pt-1.5">
             <Badge variant={CAPTION_STATE_VARIANTS[state]} className="text-[10px]">
               {CAPTION_STATE_LABELS[state]}
             </Badge>
+            {(item.child_count ?? 0) > 0 && (
+              <Link
+                href={`/platform/media/atomization?tab=studio&item=${item.id}`}
+                className="inline-flex"
+              >
+                <Badge
+                  variant="secondary"
+                  className="cursor-pointer text-[10px] hover:bg-secondary/80"
+                  title="Atomized chapters — open in Media Studio"
+                >
+                  <Scissors className="me-1 h-2.5 w-2.5" />
+                  {item.child_count} chapter{item.child_count === 1 ? '' : 's'}
+                </Badge>
+              </Link>
+            )}
+            {item.parent_content_item_id && (
+              <Badge variant="outline" className="text-[10px]">
+                <Scissors className="me-1 h-2.5 w-2.5" /> Chapter
+              </Badge>
+            )}
             {item.transcript_quality && (
               <Badge
                 variant={QUALITY_STATUS_VARIANTS[item.transcript_quality.status]}
@@ -1048,7 +1121,9 @@ export function MediaList({ type }: { type: ContentType }) {
               </Badge>
             )}
             {item.media_suitability &&
-              item.media_suitability.toLowerCase() !== 'suitable' && (
+              !['suitable', 'unknown'].includes(
+                item.media_suitability.toLowerCase()
+              ) && (
                 <Badge variant="warning" className="capitalize text-[10px]">
                   {item.media_suitability.replaceAll('_', ' ')}
                 </Badge>
@@ -1059,14 +1134,13 @@ export function MediaList({ type }: { type: ContentType }) {
               </Badge>
             )}
             {item.media_acquisition_state &&
-              item.media_acquisition_state !== 'ready' && (
+              item.media_acquisition_state !== 'ready' &&
+              !isAwaitingDownload && (
                 <Badge
                   variant={
                     item.media_acquisition_state === 'failed'
                       ? 'destructive'
-                      : item.media_acquisition_state === 'awaiting_download'
-                        ? 'warning'
-                        : 'secondary'
+                      : 'secondary'
                   }
                   className="text-[10px]"
                 >
@@ -1089,6 +1163,9 @@ export function MediaList({ type }: { type: ContentType }) {
   const renderRow = (item: ContentItem) => {
     const state = captionStateOf(item);
     const approved = !!item.transcript_approved_at;
+    const studioItemId = item.parent_content_item_id || item.id;
+    const isAwaitingDownload =
+      item.media_acquisition_state === 'awaiting_download';
     return (
       <TableRow key={item.id} className="hover:bg-muted/30">
         <TableCell>
@@ -1101,7 +1178,7 @@ export function MediaList({ type }: { type: ContentType }) {
         <TableCell className="max-w-0">
           <div className="flex items-center gap-3">
             <Link
-              href={`/platform/media/atomization?tab=studio&item=${item.id}`}
+              href={`/platform/media/atomization?tab=studio&item=${studioItemId}`}
               className="relative h-10 w-16 shrink-0 overflow-hidden rounded-md bg-muted"
             >
               {item.thumbnail_url ? (
@@ -1117,12 +1194,12 @@ export function MediaList({ type }: { type: ContentType }) {
             </Link>
             <div className="min-w-0">
               <Link
-                href={`/platform/media/atomization?tab=studio&item=${item.id}`}
+                href={`/platform/media/atomization?tab=studio&item=${studioItemId}`}
                 dir="auto"
                 className="block truncate font-medium text-foreground hover:text-primary hover:underline"
                 title={item.title}
               >
-                {item.title || '(untitled)'}
+                <bdi dir="auto">{item.title || '(untitled)'}</bdi>
               </Link>
               <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
                 {item.source_name && !groupBy && (
@@ -1130,8 +1207,21 @@ export function MediaList({ type }: { type: ContentType }) {
                     {item.source_name}
                   </span>
                 )}
+                {(item.child_count ?? 0) > 0 && (
+                  <Badge variant="secondary" className="text-[10px]">
+                    <Scissors className="me-1 h-2.5 w-2.5" />
+                    {item.child_count} chapter{item.child_count === 1 ? '' : 's'}
+                  </Badge>
+                )}
+                {item.parent_content_item_id && (
+                  <Badge variant="outline" className="text-[10px]">
+                    <Scissors className="me-1 h-2.5 w-2.5" /> Chapter
+                  </Badge>
+                )}
                 {item.media_suitability &&
-                  item.media_suitability.toLowerCase() !== 'suitable' && (
+                  !['suitable', 'unknown'].includes(
+                    item.media_suitability.toLowerCase()
+                  ) && (
                     <Badge variant="warning" className="capitalize text-[10px]">
                       {item.media_suitability.replaceAll('_', ' ')}
                     </Badge>
@@ -1142,18 +1232,21 @@ export function MediaList({ type }: { type: ContentType }) {
         </TableCell>
         <TableCell>
           <div className="space-y-1">
-            <Badge variant={CONTENT_STATUS_VARIANTS[item.status]}>
-              {CONTENT_STATUS_LABELS[item.status]}
-            </Badge>
+            {isAwaitingDownload ? (
+              <Badge variant="info">Awaiting download</Badge>
+            ) : (
+              <Badge variant={CONTENT_STATUS_VARIANTS[item.status]}>
+                {CONTENT_STATUS_LABELS[item.status]}
+              </Badge>
+            )}
             {item.media_acquisition_state &&
-              item.media_acquisition_state !== 'ready' && (
+              item.media_acquisition_state !== 'ready' &&
+              !isAwaitingDownload && (
                 <Badge
                   variant={
                     item.media_acquisition_state === 'failed'
                       ? 'destructive'
-                      : item.media_acquisition_state === 'awaiting_download'
-                        ? 'warning'
-                        : 'secondary'
+                      : 'secondary'
                   }
                   className="block w-fit text-[10px]"
                 >
@@ -1221,6 +1314,16 @@ export function MediaList({ type }: { type: ContentType }) {
                 <Download className="me-1.5 h-3.5 w-3.5" /> Download &amp; process
               </Button>
             )}
+            {item.media_acquisition_state === 'queued' && (
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={holdAcquisition.isPending}
+                onClick={() => holdAcquisition.mutate(item.id)}
+              >
+                <PauseCircle className="me-1.5 h-3.5 w-3.5" /> Hold queue
+              </Button>
+            )}
             {renderActions(item)}
           </div>
         </TableCell>
@@ -1246,6 +1349,27 @@ export function MediaList({ type }: { type: ContentType }) {
         total={total}
       />
 
+      {acquisitionConfig.data && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border/80 bg-card/80 px-3.5 py-2.5 text-xs shadow-sm">
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge variant={acquisitionConfig.data.default_mode === 'manual' ? 'secondary' : 'info'}>
+              Acquisition: {acquisitionConfig.data.default_mode === 'manual' ? 'Manual (by request)' : 'Automatic'}
+            </Badge>
+            <span className="text-muted-foreground">
+              {acquisitionConfig.data.default_mode === 'manual'
+                ? 'Discovered episodes wait in Awaiting download until you click Download & process.'
+                : 'Discovered episodes queue for download automatically.'}
+            </span>
+          </div>
+          <Link
+            href="/platform/media/sources?tab=policy"
+            className="font-medium text-primary hover:underline"
+          >
+            Policy settings
+          </Link>
+        </div>
+      )}
+
       {/* Focused Primary Toolbar + Quick Triage Presets */}
       <div className="space-y-3 rounded-xl border border-border/80 bg-card p-3.5 shadow-sm">
         <div className="flex flex-wrap items-center gap-2">
@@ -1270,6 +1394,29 @@ export function MediaList({ type }: { type: ContentType }) {
                 <X className="h-3.5 w-3.5" />
               </button>
             )}
+          </div>
+
+          <div
+            className="flex items-center gap-0.5 rounded-lg border border-border/80 bg-background p-0.5"
+            role="group"
+            aria-label="Library scope"
+          >
+            {ITEM_SCOPE_OPTIONS.map((opt) => (
+              <Button
+                key={opt.value}
+                type="button"
+                size="sm"
+                variant="ghost"
+                className={cn(
+                  'h-7 px-2.5 text-xs',
+                  itemScope === opt.value &&
+                    'bg-primary text-primary-foreground hover:bg-primary/90 hover:text-primary-foreground'
+                )}
+                onClick={() => setItemScope(opt.value)}
+              >
+                {opt.label}
+              </Button>
+            ))}
           </div>
 
           {sourceNames.length > 0 && (
@@ -1658,7 +1805,13 @@ export function MediaList({ type }: { type: ContentType }) {
             <p className="tabular-nums">
               {isLoading
                 ? 'Loading items…'
-                : `${total.toLocaleString('en-US')} ${type.toLowerCase()} item${total === 1 ? '' : 's'}${
+                : `${total.toLocaleString('en-US')} ${type.toLowerCase()} ${
+                    itemScope === 'parents'
+                      ? 'episode'
+                      : itemScope === 'chapters'
+                        ? 'chapter'
+                        : 'item'
+                  }${total === 1 ? '' : 's'}${
                     groupBy
                       ? ` · ${groups.length} source${groups.length === 1 ? '' : 's'} on this page`
                       : ''

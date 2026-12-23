@@ -96,7 +96,7 @@ export function useUpdateStudioAutopilotPolicy() {
         mutationFn: (data: MediaStudioAutopilotPolicyPatch) =>
             updateStudioAutopilotPolicy(data),
         onSuccess: () => {
-            qc.invalidateQueries({ queryKey: studioAutopilotKeys.status() });
+            qc.invalidateQueries({ queryKey: studioAutopilotKeys.all });
             toast({ title: 'Studio autopilot policy updated' });
         },
         onError: (err: unknown) => {
@@ -126,7 +126,7 @@ export function usePauseStudioAutopilot() {
     return useMutation({
         mutationFn: (minutes: number) => pauseStudioAutopilot(minutes),
         onSuccess: () => {
-            qc.invalidateQueries({ queryKey: studioAutopilotKeys.status() });
+            qc.invalidateQueries({ queryKey: studioAutopilotKeys.all });
             toast({ title: 'Studio autopilot paused' });
         },
         onError: () => toast({ title: 'Failed to pause', variant: 'destructive' }),
@@ -138,7 +138,7 @@ export function useResumeStudioAutopilot() {
     return useMutation({
         mutationFn: resumeStudioAutopilot,
         onSuccess: () => {
-            qc.invalidateQueries({ queryKey: studioAutopilotKeys.status() });
+            qc.invalidateQueries({ queryKey: studioAutopilotKeys.all });
             toast({ title: 'Studio autopilot resumed' });
         },
         onError: () => toast({ title: 'Failed to resume', variant: 'destructive' }),
@@ -151,7 +151,7 @@ export function useLockStudioTrustCode() {
         mutationFn: ({ code, reason }: { code: string; reason?: string }) =>
             lockStudioTrustCode(code, reason),
         onSuccess: (_, vars) => {
-            qc.invalidateQueries({ queryKey: studioAutopilotKeys.status() });
+            qc.invalidateQueries({ queryKey: studioAutopilotKeys.all });
             toast({ title: `Locked ${vars.code} off auto-publish` });
         },
         onError: (err: unknown) => {
@@ -166,7 +166,7 @@ export function useUnlockStudioTrustCode() {
     return useMutation({
         mutationFn: (code: string) => unlockStudioTrustCode(code),
         onSuccess: (_, code) => {
-            qc.invalidateQueries({ queryKey: studioAutopilotKeys.status() });
+            qc.invalidateQueries({ queryKey: studioAutopilotKeys.all });
             toast({ title: `Unlocked ${code}` });
         },
         onError: (err: unknown) => {

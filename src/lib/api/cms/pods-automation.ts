@@ -2,11 +2,14 @@ import { cmsClient } from '@/lib/api/client';
 
 export interface PodsAutomationStatus {
   paused: boolean;
+  phase_singleton_enabled?: boolean;
   version: string;
   environment: string;
   tenant_id: string;
   can_manage: boolean;
   ready: boolean;
+  cutover_mode?: 'legacy' | 'shadow' | 'durable_required' | string;
+  source_admission_ready?: boolean;
   active_sources: number;
   active_steps: number;
   queued_steps: number;
@@ -61,6 +64,12 @@ export const setPodsAutomation = (paused: boolean, version: string) =>
     paused,
     expected_version: version,
   });
+
+export const updatePodsAutomation = (patch: {
+  paused?: boolean;
+  phase_singleton_enabled?: boolean;
+  expected_version: string;
+}) => cmsClient.patch<PodsAutomationStatus>('/admin/media/automation', patch);
 
 export const getPodsPipelineActivity = (
   cursor?: string,

@@ -341,10 +341,15 @@ export function PodsPipelineControl({
             )}
             {data && !unavailable && !data.ready && (
               <p className="mt-2 text-sm text-warning">
-                {t(
-                  'Processing needs setup before this pipeline can resume.',
-                  'تحتاج المعالجة إلى إعداد قبل استئناف المسار.'
-                )}{' '}
+                {data.cutover_mode && data.cutover_mode !== 'durable_required'
+                  ? t(
+                      `Durable Pods execution is in ${data.cutover_mode} mode; queued media will not be claimed until promoted to durable_required.`,
+                      `التنفيذ الموثق لبودز في وضع ${data.cutover_mode}؛ لن تُسحب الوسائط المنتظرة حتى الترقية إلى durable_required.`
+                    )
+                  : t(
+                      'Processing needs setup before this pipeline can resume.',
+                      'تحتاج المعالجة إلى إعداد قبل استئناف المسار.'
+                    )}{' '}
                 {!data.paused && (
                   <Link className="underline" href="/platform/system-health">
                     {t('Review setup', 'مراجعة الإعداد')}

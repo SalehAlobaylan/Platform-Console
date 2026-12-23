@@ -47,6 +47,14 @@ export const requestMediaAcquisition = async (id: string) => {
     return response.data;
 };
 
+export const holdMediaAcquisition = async (id: string) => {
+    const response = await cmsClient.post<Envelope<MediaAcquisitionResult>>(
+        `/admin/media-acquisition/items/${id}/hold`,
+        {}
+    );
+    return response.data;
+};
+
 export const bulkRequestMediaAcquisition = async (contentIds: string[]) => {
     const response = await cmsClient.post<Envelope<MediaAcquisitionResult[]>>(
         '/admin/media-acquisition/requests',

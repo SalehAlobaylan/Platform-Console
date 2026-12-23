@@ -8,6 +8,7 @@ import type {
     MediaStudioRun,
     MediaStudioRunDetail,
     MediaStudioProposalInboxItem,
+    StudioReasonCodeTrust,
 } from '@/types/platform/media-studio-autopilot';
 
 const BASE = '/admin/media/studio/autopilot';
@@ -92,8 +93,8 @@ export async function pauseStudioAutopilot(minutes: number): Promise<{ paused_un
 }
 
 /** POST /admin/media/studio/autopilot/resume */
-export async function resumeStudioAutopilot(): Promise<{ paused_until: null }> {
-    const res = await cmsClient.post<{ data: { paused_until: null } }>(`${BASE}/resume`);
+export async function resumeStudioAutopilot(): Promise<MediaStudioAutopilotPolicy> {
+    const res = await cmsClient.post<{ data: MediaStudioAutopilotPolicy }>(`${BASE}/resume`);
     return res.data;
 }
 
@@ -101,8 +102,8 @@ export async function resumeStudioAutopilot(): Promise<{ paused_until: null }> {
 export async function lockStudioTrustCode(
     code: string,
     reason?: string
-): Promise<{ review_code: string; locked_off: boolean }> {
-    const res = await cmsClient.post<{ data: { review_code: string; locked_off: boolean } }>(
+): Promise<StudioReasonCodeTrust> {
+    const res = await cmsClient.post<{ data: StudioReasonCodeTrust }>(
         `${BASE}/trust/${encodeURIComponent(code)}/lock`,
         reason ? { reason } : {}
     );
@@ -112,8 +113,8 @@ export async function lockStudioTrustCode(
 /** DELETE /admin/media/studio/autopilot/trust/:code/lock */
 export async function unlockStudioTrustCode(
     code: string
-): Promise<{ review_code: string; locked_off: boolean }> {
-    const res = await cmsClient.delete<{ data: { review_code: string; locked_off: boolean } }>(
+): Promise<StudioReasonCodeTrust> {
+    const res = await cmsClient.delete<{ data: StudioReasonCodeTrust }>(
         `${BASE}/trust/${encodeURIComponent(code)}/lock`
     );
     return res.data;
