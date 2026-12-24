@@ -215,7 +215,7 @@ export function MediaDiagnosticsPanel({
                     ? `Scheduler active (${pullingEnv.data.environment || 'default'})`
                     : 'Scheduler not ready — scheduled checks may not dispatch',
                 status: pullingEnv.data.scheduler_ready ? 'pass' : 'fail',
-                actionLabel: pullingEnv.data.scheduler_ready ? undefined : 'Monid & Pulling',
+                actionLabel: pullingEnv.data.scheduler_ready ? undefined : 'Providers & Pulling',
                 actionHref: '/platform/sources?tab=monid',
             });
 
@@ -616,7 +616,7 @@ export function MediaDiagnosticsPanel({
                             className="h-7 px-2 text-xs text-muted-foreground hover:text-foreground"
                             render={
                                 <Link href="/platform/sources?tab=monid">
-                                    Monid &amp; Pulling
+                                    Providers &amp; Pulling
                                     <ExternalLink className="ml-1 h-3 w-3" />
                                 </Link>
                             }

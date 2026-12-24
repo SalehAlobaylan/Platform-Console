@@ -47,7 +47,7 @@ function stateBadgeVariant(
     }
 }
 
-export function SeriesStitchingCard() {
+export function SeriesStitchingCard({ buffersOnly = false }: { buffersOnly?: boolean } = {}) {
     const { data: policy, isLoading } = useShortFormPolicy();
     const update = useUpdateShortFormPolicy();
     const [stateFilter, setStateFilter] = useState<SeriesBufferState | ''>('');
@@ -57,7 +57,7 @@ export function SeriesStitchingCard() {
         limit: 10,
     });
 
-    if (isLoading || !policy) {
+    if (!buffersOnly && (isLoading || !policy)) {
         return null;
     }
 
@@ -74,17 +74,19 @@ export function SeriesStitchingCard() {
                         </CardTitle>
                     </div>
                     <div className="flex items-center gap-2">
-                        <Badge
-                            variant={
-                                policy.enable_series_stitching || policy.enable_multi_voice_briefings
-                                    ? 'success'
-                                    : 'secondary'
-                            }
-                        >
-                            {policy.enable_series_stitching || policy.enable_multi_voice_briefings
-                                ? 'Opt-In Active'
-                                : 'Off (Default)'}
-                        </Badge>
+                        {policy && (
+                            <Badge
+                                variant={
+                                    policy.enable_series_stitching || policy.enable_multi_voice_briefings
+                                        ? 'success'
+                                        : 'secondary'
+                                }
+                            >
+                                {policy.enable_series_stitching || policy.enable_multi_voice_briefings
+                                    ? 'Opt-In Active'
+                                    : 'Off (Default)'}
+                            </Badge>
+                        )}
                         <Button
                             variant="outline"
                             size="sm"
@@ -99,11 +101,13 @@ export function SeriesStitchingCard() {
                     </div>
                 </div>
                 <CardDescription>
-                    Stitches coherent sequential Part 1..N creator posts (270s–2400s, Qwen3 cohesion ≥
-                    threshold) or multi-voice story takes into audio-first Pods episodes.
+                    {buffersOnly
+                        ? 'Live sequential Part 1..N creator buffers and multi-voice briefings awaiting or finishing Pods stitching.'
+                        : 'Stitches coherent sequential Part 1..N creator posts (270s–2400s, Qwen3 cohesion ≥ threshold) or multi-voice story takes into audio-first Pods episodes.'}
                 </CardDescription>
             </CardHeader>
             <CardContent className="space-y-5">
+                {!buffersOnly && policy && (
                 <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                     <label className="flex items-center justify-between gap-3 rounded-md border px-3 py-2">
                         <span className="text-xs font-medium">Same-creator series stitching</span>
@@ -171,6 +175,7 @@ export function SeriesStitchingCard() {
                         />
                     </div>
                 </div>
+                )}
 
                 {/* Series buffer status panel */}
                 <div className="space-y-3">

@@ -1,13 +1,16 @@
 'use client';
 
 import { useMemo, useState } from 'react';
+import Link from '@/lib/console-link';
 import {
     AlertTriangle,
+    ArrowUpRight,
     Camera,
     CheckCircle2,
     Film,
     Loader2,
     MessageSquare,
+    RefreshCw,
     Send,
     Sparkles,
     Tv,
@@ -19,14 +22,13 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
-import { Switch } from '@/components/ui/switch';
 import {
     useApplyPlatformPreset,
     useExternalProviderPolicies,
     type ManagedPlatformId,
     type PlatformPresetMode,
 } from '@/hooks/use-platform-monid-controls';
-import { useShortFormPolicy, useUpdateShortFormPolicy } from '@/hooks/use-short-form-policy';
+import { useShortFormPolicy } from '@/hooks/use-short-form-policy';
 import { cn } from '@/lib/utils';
 import type { ExternalProviderPolicy } from '@/lib/api/cms/external-providers';
 import type { PullingEnvironmentResponse, PullingRouteInfo } from '@/types/platform/source';
@@ -170,9 +172,11 @@ interface PlatformQuickControlsProps {
 export function PlatformQuickControls({ pullingEnv, canEdit }: PlatformQuickControlsProps) {
     const policiesQuery = useExternalProviderPolicies();
     const shortFormPolicy = useShortFormPolicy();
-    const updateShortForm = useUpdateShortFormPolicy();
     const applyPreset = useApplyPlatformPreset();
-    const [pendingPlatform, setPendingPlatform] = useState<ManagedPlatformId | null>(null);
+    const [pendingAction, setPendingAction] = useState<{
+        platform: ManagedPlatformId;
+        mode: PlatformPresetMode;
+    } | null>(null);
 
     const byCap = useMemo(() => {
         const map = new Map<string, ExternalProviderPolicy>();
@@ -195,7 +199,7 @@ export function PlatformQuickControls({ pullingEnv, canEdit }: PlatformQuickCont
     const controlsDisabled = !canEdit || !schemaReady || applyPreset.isPending;
 
     const handleSelectMode = (spec: PlatformCardSpec, mode: PlatformPresetMode) => {
-        setPendingPlatform(spec.id);
+        setPendingAction({ platform: spec.id, mode });
         const shouldEnableIntake =
             spec.group === 'short-form' &&
             mode !== 'off' &&
@@ -208,7 +212,7 @@ export function PlatformQuickControls({ pullingEnv, canEdit }: PlatformQuickCont
                 enableShortFormIntake: shouldEnableIntake,
             },
             {
-                onSettled: () => setPendingPlatform(null),
+                onSettled: () => setPendingAction(null),
             },
         );
     };
@@ -220,8 +224,18 @@ export function PlatformQuickControls({ pullingEnv, canEdit }: PlatformQuickCont
         const Icon = spec.icon;
         const activeMode = spec.detectMode(byCap);
         const route = routeByType.get(spec.sourceType);
-        const isSavingThis = pendingPlatform === spec.id && applyPreset.isPending;
-        const isReady = route?.ready ?? activeMode !== 'off';
+        const hasNativePrimary =
+            spec.id === 'telegram' || spec.id === 'youtube' || spec.id === 'twitter';
+        const isReady = route ? route.ready : activeMode !== 'off' || hasNativePrimary;
+        const isOptionalBoosterOff = !isReady && spec.group === 'boosters' && activeMode === 'off';
+        const badgeVariant = isReady ? 'success' : isOptionalBoosterOff ? 'secondary' : 'warning';
+        const badgeLabel =
+            route?.primary_origin_label ??
+            (activeMode !== 'off'
+                ? 'Enabled'
+                : hasNativePrimary
+                  ? (spec.options[0]?.label ?? 'Native')
+                  : 'Off');
 
         return (
             <div
@@ -243,16 +257,13 @@ export function PlatformQuickControls({ pullingEnv, canEdit }: PlatformQuickCont
                             </span>
                             <span className="text-sm font-semibold">{spec.name}</span>
                         </div>
-                        <Badge
-                            variant={isReady ? 'success' : 'warning'}
-                            className="gap-1 text-[10px]"
-                        >
+                        <Badge variant={badgeVariant} className="gap-1 text-[10px]">
                             {isReady ? (
                                 <CheckCircle2 className="h-3 w-3" />
-                            ) : (
+                            ) : !isOptionalBoosterOff ? (
                                 <AlertTriangle className="h-3 w-3" />
-                            )}
-                            {route?.primary_origin_label ?? (activeMode === 'off' ? 'Off' : 'Enabled')}
+                            ) : null}
+                            {badgeLabel}
                         </Badge>
                     </div>
 
@@ -267,6 +278,10 @@ export function PlatformQuickControls({ pullingEnv, canEdit }: PlatformQuickCont
                 <div className="flex flex-wrap items-center gap-1.5 pt-1">
                     {spec.options.map((opt) => {
                         const selected = activeMode === opt.mode;
+                        const isSavingThisOption =
+                            applyPreset.isPending &&
+                            pendingAction?.platform === spec.id &&
+                            pendingAction?.mode === opt.mode;
                         return (
                             <Button
                                 key={opt.mode}
@@ -282,7 +297,7 @@ export function PlatformQuickControls({ pullingEnv, canEdit }: PlatformQuickCont
                                     !selected && 'text-muted-foreground hover:text-foreground',
                                 )}
                             >
-                                {isSavingThis && !selected ? (
+                                {isSavingThisOption ? (
                                     <Loader2 className="mr-1 h-3 w-3 animate-spin" />
                                 ) : null}
                                 {opt.label}
@@ -297,34 +312,33 @@ export function PlatformQuickControls({ pullingEnv, canEdit }: PlatformQuickCont
     return (
         <Card>
             <CardHeader className="pb-4">
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div>
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                    <div className="min-w-0 flex-1 space-y-1">
                         <CardTitle className="flex items-center gap-2 text-base">
                             <Sparkles className="h-4 w-4 text-emerald-500" />
                             Quick Platform Controls
                         </CardTitle>
                         <CardDescription>
-                            Enable or disable Monid routing per platform in one click. Wahb automatically configures all underlying capabilities with safe per-call cost ceilings ($0.005 max).
+                            Enable or disable Monid transport routing per platform in one click. Wahb automatically configures all underlying capabilities with safe per-call cost ceilings ($0.005 max).
                         </CardDescription>
                     </div>
 
                     {shortFormPolicy.data && (
-                        <div className="flex items-center gap-2.5 rounded-md border bg-muted/20 px-3 py-1.5">
-                            <div className="text-right">
-                                <div className="text-[11px] font-medium">Short-Form Intake</div>
-                                <div className="text-[10px] text-muted-foreground">
-                                    {shortFormPolicy.data.enabled
-                                        ? 'TikTok & IG fetchers active'
-                                        : 'Safe-Off (auto-enables with TikTok/IG)'}
-                                </div>
-                            </div>
-                            <Switch
-                                checked={shortFormPolicy.data.enabled}
-                                disabled={!canEdit || updateShortForm.isPending}
-                                aria-label="Toggle Short-Form Intake"
-                                onCheckedChange={(enabled) => updateShortForm.mutate({ enabled })}
+                        <Link
+                            href="/platform/sources?tab=short-form&sub=policy"
+                            className="inline-flex shrink-0 items-center gap-2 rounded-md border bg-muted/20 px-3 py-1.5 text-xs transition-colors hover:border-primary/40 hover:bg-muted/40"
+                        >
+                            <span
+                                className={cn(
+                                    'h-2 w-2 rounded-full',
+                                    shortFormPolicy.data.enabled ? 'bg-emerald-500' : 'bg-muted-foreground/50',
+                                )}
                             />
-                        </div>
+                            <span className="font-medium text-foreground">
+                                Short-Form Intake: {shortFormPolicy.data.enabled ? 'Active' : 'Safe-Off'}
+                            </span>
+                            <ArrowUpRight className="h-3.5 w-3.5 text-muted-foreground" />
+                        </Link>
                     )}
                 </div>
 
@@ -348,7 +362,24 @@ export function PlatformQuickControls({ pullingEnv, canEdit }: PlatformQuickCont
             </CardHeader>
 
             <CardContent className="space-y-5">
-                {policiesQuery.isLoading ? (
+                {policiesQuery.isError ? (
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-destructive/40 bg-destructive/10 px-3.5 py-3 text-xs text-destructive">
+                        <span className="inline-flex items-center gap-2">
+                            <AlertTriangle className="h-4 w-4 shrink-0" />
+                            Could not load Monid provider policies. Retry before changing transport modes.
+                        </span>
+                        <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            className="h-7 px-2.5 text-xs"
+                            onClick={() => void policiesQuery.refetch()}
+                        >
+                            <RefreshCw className="mr-1 h-3 w-3" />
+                            Retry
+                        </Button>
+                    </div>
+                ) : policiesQuery.isLoading ? (
                     <div className="grid gap-3 md:grid-cols-2">
                         <Skeleton className="h-36 w-full" />
                         <Skeleton className="h-36 w-full" />

@@ -69,6 +69,7 @@ export default function SourcesPage() {
         const params = new URLSearchParams(searchParams);
         if (next === 'fleet') params.delete('tab');
         else params.set('tab', next);
+        if (next !== 'short-form') params.delete('sub');
         router.replace(`${pathname}${params.toString() ? `?${params}` : ''}`, { scroll: false });
     };
 
@@ -89,7 +90,7 @@ export default function SourcesPage() {
                     <span className="brand-overline text-gold">Ingestion Command Center</span>
                     <h1 className="text-3xl font-bold tracking-tight">Sources</h1>
                     <p className="text-muted-foreground">
-                        Monitor fleet health, control TikTok &amp; Instagram intake, and configure Monid pulling tiers.
+                        Monitor fleet health, manage hybrid TikTok &amp; Instagram intake, and configure external pulling providers.
                     </p>
                 </div>
                 <Button
@@ -129,7 +130,7 @@ export default function SourcesPage() {
                         </TabsTrigger>
                         <TabsTrigger value="short-form" className="gap-1.5">
                             <Film className="h-3.5 w-3.5" />
-                            Short-Form (TikTok &amp; IG)
+                            Short-Form Intake
                             {shortFormCount > 0 && (
                                 <Badge variant="secondary" className="ml-0.5 h-4 px-1.5 text-[10px]">
                                     {shortFormCount}
@@ -138,7 +139,7 @@ export default function SourcesPage() {
                         </TabsTrigger>
                         <TabsTrigger value="monid" className="gap-1.5">
                             <Sparkles className="h-3.5 w-3.5" />
-                            Pulling &amp; Monid
+                            Providers &amp; Pulling
                             {pullingEnv.data && (
                                 <span
                                     className={`ml-0.5 inline-block h-2 w-2 rounded-full ${

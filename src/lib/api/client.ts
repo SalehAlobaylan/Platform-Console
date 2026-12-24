@@ -15,6 +15,34 @@ export interface ApiError {
   code?: string;
 }
 
+export function getApiErrorMessage(
+  err: unknown,
+  fallback = 'An unexpected error occurred'
+): string {
+  if (typeof err === 'string') {
+    return err.trim() || fallback;
+  }
+  if (err instanceof Error) {
+    return err.message.trim() || fallback;
+  }
+  if (err && typeof err === 'object') {
+    const record = err as Record<string, unknown>;
+    const rawMsg =
+      typeof record.message === 'string' && record.message.trim()
+        ? record.message.trim()
+        : typeof record.error === 'string' && record.error.trim()
+          ? record.error.trim()
+          : '';
+    if (rawMsg) {
+      const status = typeof record.status === 'number' ? record.status : undefined;
+      return status && status >= 500 && !rawMsg.includes(String(status))
+        ? `${rawMsg} (HTTP ${status})`
+        : rawMsg;
+    }
+  }
+  return fallback;
+}
+
 export interface ApiClient {
   get<T>(url: string, params?: object, signal?: AbortSignal): Promise<T>;
   post<T>(url: string, data?: object, config?: AxiosRequestConfig): Promise<T>;

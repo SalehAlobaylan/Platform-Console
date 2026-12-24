@@ -9,6 +9,17 @@ export interface ShortFormRadarRunRequest {
     max_audits?: number;
 }
 
+export interface ShortFormSampleItem {
+    title: string;
+    url?: string;
+    published_at?: string | null;
+    thumbnail_url?: string | null;
+    views?: number | null;
+    likes?: number | null;
+    duration_sec?: number | null;
+    post_kind?: 'video' | 'reel' | 'carousel' | 'image';
+}
+
 export interface AuditedCreatorResult {
     platform: 'TIKTOK' | 'INSTAGRAM';
     handle: string;
@@ -28,9 +39,10 @@ export interface AuditedCreatorResult {
     breakoutRatio?: number | null;
     medianViews: number | null;
     medianDurationSec: number | null;
+    authorFollowers?: number | null;
     hasSeriesPattern: boolean;
     auditMode: 'profile_audit' | 'search_sample';
-    sampleItems: Array<{ title: string; url: string; published_at: string | null }>;
+    sampleItems: ShortFormSampleItem[];
     avatarUrl?: string | null;
 }
 
@@ -48,6 +60,7 @@ export interface WorthyOneOffPost {
     views: number | null;
     likes: number | null;
     publishedAt: string | null;
+    coverImageUrl?: string | null;
     score: number;
 }
 
@@ -81,8 +94,16 @@ export interface ShortFormSuggestionHealth {
     breakout_ratio?: number | null;
     median_duration_sec?: number | null;
     channel_median_views?: number | null;
+    author_followers?: number | null;
     has_series_pattern?: boolean;
     audit_mode?: 'profile_audit' | 'search_sample';
+    graph_provenance?: {
+        via: 'sf-suggested' | 'sf-mention' | 'sf-niche-peer';
+        seeded_by: string[];
+        cocitation: number;
+        authority_score: number;
+        shared_hashtags?: string[];
+    };
 }
 
 export interface ShortFormSuggestionItem {
@@ -95,7 +116,7 @@ export interface ShortFormSuggestionItem {
     language?: string | null;
     confidence: number;
     health?: ShortFormSuggestionHealth | null;
-    sample_items?: Array<{ title: string; url?: string; published_at?: string | null }> | null;
+    sample_items?: ShortFormSampleItem[] | null;
     discovered_via?: string;
     status: string;
     created_at: string;
@@ -109,19 +130,143 @@ export interface ShortFormSuggestionsResponse {
     limit: number;
 }
 
+export interface ImportedShortFormPostSample {
+    id: string;
+    platform: 'TIKTOK' | 'INSTAGRAM';
+    url: string;
+    authorHandle: string;
+    authorName?: string | null;
+    authorAvatarUrl?: string | null;
+    caption: string;
+    postKind?: 'video' | 'reel' | 'carousel' | 'image';
+    durationSec?: number | null;
+    slideCount?: number;
+    views?: number;
+    likes?: number;
+    comments?: number;
+    shares?: number;
+    publishedAt?: string | null;
+    coverImageUrl?: string | null;
+}
+
+export interface ImportedShortFormCreatorInput {
+    platform: 'TIKTOK' | 'INSTAGRAM';
+    handle: string;
+    displayName?: string | null;
+    avatarUrl?: string | null;
+    followers?: number | null;
+    samplePosts?: ImportedShortFormPostSample[];
+}
+
+export interface ShortFormImportRequest {
+    inputs?: string[];
+    creators?: ImportedShortFormCreatorInput[];
+}
+
+export interface ShortFormImportCreatorResult {
+    platform: 'TIKTOK' | 'INSTAGRAM';
+    handle: string;
+    displayName: string;
+    status: 'queued' | 'skipped_existing' | 'invalid';
+    worthinessScore?: number;
+    auditMode?: 'profile_audit' | 'search_sample' | 'manual_import';
+    reason?: string;
+}
+
+export interface ShortFormImportResponse {
+    success: boolean;
+    imported: number;
+    upserted: number;
+    skipped: number;
+    truncated: number;
+    creators: AuditedCreatorResult[];
+    results: ShortFormImportCreatorResult[];
+    estimated_cost_usd: number;
+    warnings: string[];
+}
+
 export async function runShortFormRadar(
     req: ShortFormRadarRunRequest,
 ): Promise<ShortFormRadarRunResponse> {
     return cmsClient.post<ShortFormRadarRunResponse>('/admin/discovery/short-form/run', req);
 }
 
+export interface ShortFormGraphSeedInput {
+    platform: 'TIKTOK' | 'INSTAGRAM';
+    handle: string;
+    displayName?: string | null;
+    sampleCaptions?: string[];
+}
+
+export interface ShortFormRelatedCreator {
+    platform: 'TIKTOK' | 'INSTAGRAM';
+    handle: string;
+    displayName: string;
+    canonicalKey: string;
+    profileUrl: string;
+    avatarUrl: string | null;
+    via: 'sf-suggested' | 'sf-mention' | 'sf-niche-peer';
+    seededBy: string[];
+    cocitation: number;
+    authorityScore: number;
+    worthinessScore: number;
+    dominantFormat: string;
+    recommendedMode: string;
+    sharedHashtags: string[];
+}
+
+export interface ShortFormGraphEdge {
+    from: string;
+    to: string;
+    weight: number;
+    via: 'sf-suggested' | 'sf-mention' | 'sf-niche-peer';
+}
+
+export interface ShortFormGraphResponse {
+    success: boolean;
+    seeds_processed: number;
+    edges_created: number;
+    related_creators: ShortFormRelatedCreator[];
+    edges: ShortFormGraphEdge[];
+    upserted: number;
+    estimated_cost_usd: number;
+    warnings: string[];
+}
+
+export async function importShortFormCreators(
+    req: ShortFormImportRequest,
+): Promise<ShortFormImportResponse> {
+    return cmsClient.post<ShortFormImportResponse>('/admin/discovery/short-form/import', req);
+}
+
+export interface ShortFormSuggestedEdgeInput {
+    fromPlatform: 'TIKTOK' | 'INSTAGRAM';
+    fromHandle: string;
+    toPlatform: 'TIKTOK' | 'INSTAGRAM';
+    toHandle: string;
+    displayName?: string | null;
+    avatarUrl?: string | null;
+    followers?: number | null;
+}
+
+export async function expandShortFormGraph(req: {
+    seeds?: ShortFormGraphSeedInput[];
+    suggestedEdges?: ShortFormSuggestedEdgeInput[];
+    maxCandidates?: number;
+    maxAudits?: number;
+}): Promise<ShortFormGraphResponse> {
+    return cmsClient.post<ShortFormGraphResponse>('/admin/discovery/short-form/expand-graph', req);
+}
+
 export async function listShortFormSuggestions(
     status = 'PENDING',
+    sort: 'newest' | 'score' = 'newest',
 ): Promise<ShortFormSuggestionsResponse> {
     const qs = new URLSearchParams({
         type: 'TIKTOK,INSTAGRAM',
         status,
         limit: '50',
+        sort,
     });
     return cmsClient.get<ShortFormSuggestionsResponse>(
         `/admin/discovery/suggestions?${qs.toString()}`,

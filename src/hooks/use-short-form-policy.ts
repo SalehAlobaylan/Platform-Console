@@ -13,6 +13,7 @@ import {
 } from '@/lib/api/cms/short-form';
 import { CACHE_CONFIG } from '@/app/providers';
 import { toast } from '@/components/ui/toast';
+import { getApiErrorMessage } from '@/lib/api/client';
 
 export const shortFormKeys = {
     all: ['short-form'] as const,
@@ -62,7 +63,7 @@ export function useUpdateShortFormPolicy() {
         onError: (e) => {
             toast({
                 title: 'Failed to update short-form policy',
-                description: String(e),
+                description: getApiErrorMessage(e, 'Failed to update short-form policy'),
                 variant: 'destructive',
             });
         },
@@ -89,7 +90,7 @@ export function useUpdateStoryPerspectivesPolicy() {
         onError: (e) => {
             toast({
                 title: 'Failed to update story perspectives policy',
-                description: String(e),
+                description: getApiErrorMessage(e, 'Failed to update story perspectives policy'),
                 variant: 'destructive',
             });
         },

@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { Filter, RefreshCw } from 'lucide-react';
+import { AlertTriangle, Filter, RefreshCw } from 'lucide-react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -64,15 +64,17 @@ function formatRouteLabel(route: ShortFormRouteClass): string {
 export function ShortFormDecisionsCard() {
     const [routeFilter, setRouteFilter] = useState<ShortFormRouteClass | ''>('');
     const [platformFilter, setPlatformFilter] = useState<'TIKTOK' | 'INSTAGRAM' | ''>('');
+    const [limit, setLimit] = useState<number>(25);
 
     const decisionsQuery = useShortFormDecisions({
         route_class: routeFilter,
         platform: platformFilter,
-        limit: 15,
+        limit,
     });
 
     const decisions = decisionsQuery.data?.data ?? [];
     const total = decisionsQuery.data?.total ?? 0;
+    const hasActiveFilter = Boolean(routeFilter || platformFilter);
 
     return (
         <Card>
@@ -86,6 +88,16 @@ export function ShortFormDecisionsCard() {
                     </div>
                     <div className="flex items-center gap-2">
                         <Badge variant="secondary">{total} logged</Badge>
+                        <select
+                            aria-label="Rows to display"
+                            value={limit}
+                            onChange={(e) => setLimit(Number(e.target.value))}
+                            className="h-7 rounded-md border bg-background px-2 text-xs text-foreground"
+                        >
+                            <option value={25}>Show 25</option>
+                            <option value={50}>Show 50</option>
+                            <option value={100}>Show 100</option>
+                        </select>
                         <Button
                             variant="outline"
                             size="sm"
@@ -136,11 +148,45 @@ export function ShortFormDecisionsCard() {
                     </div>
                 </div>
 
-                {decisions.length === 0 ? (
-                    <div className="rounded-md border border-dashed px-4 py-6 text-center text-xs text-muted-foreground">
-                        {decisionsQuery.isLoading
-                            ? 'Loading intake decisions...'
-                            : 'No intake decisions logged for this filter.'}
+                {decisionsQuery.isError ? (
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2.5 text-xs text-destructive">
+                        <span className="inline-flex items-center gap-2">
+                            <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                            Could not load routing decisions log.
+                        </span>
+                        <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            className="h-7 px-2 text-xs"
+                            onClick={() => void decisionsQuery.refetch()}
+                        >
+                            Retry
+                        </Button>
+                    </div>
+                ) : decisions.length === 0 ? (
+                    <div className="flex flex-col items-center gap-2 rounded-md border border-dashed px-4 py-6 text-center text-xs text-muted-foreground">
+                        <span>
+                            {decisionsQuery.isLoading
+                                ? 'Loading intake decisions...'
+                                : hasActiveFilter
+                                  ? 'No intake decisions match this filter.'
+                                  : 'No intake decisions logged yet. Approve a TikTok or Instagram creator to start routing posts.'}
+                        </span>
+                        {hasActiveFilter && (
+                            <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                className="h-7 px-2.5 text-xs"
+                                onClick={() => {
+                                    setRouteFilter('');
+                                    setPlatformFilter('');
+                                }}
+                            >
+                                Reset filters
+                            </Button>
+                        )}
                     </div>
                 ) : (
                     <div className="overflow-x-auto rounded-md border">

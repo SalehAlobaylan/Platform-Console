@@ -1,7 +1,8 @@
 'use client';
 
 import { useState } from 'react';
-import { AlertCircle, Sparkles } from 'lucide-react';
+import Link from '@/lib/console-link';
+import { AlertCircle, Info, Sparkles } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { usePullingEnvironment } from '@/hooks/use-pulling-environment';
@@ -70,17 +71,32 @@ export function ConnectReddit({
 
     return (
         <div className="space-y-5">
-            {/* Live Monid Readiness Pill */}
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-muted/20 px-3.5 py-2.5 text-xs">
-                <div className="flex items-center gap-2">
-                    <Sparkles className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
-                    <span className="font-medium text-foreground">Reddit pulling route</span>
+            {/* Live Monid Readiness Pill & Role Clarification */}
+            <div className="space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-muted/20 px-3.5 py-2.5 text-xs">
+                    <div className="flex items-center gap-2">
+                        <Sparkles className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
+                        <span className="font-medium text-foreground">Reddit pulling route</span>
+                        <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">
+                            News / Community lane
+                        </span>
+                    </div>
+                    <PullOriginBadge
+                        sourceType="REDDIT"
+                        apiConfig={{ pull_mode: reddit.pull_mode }}
+                        pullingEnv={pullingEnv.data}
+                    />
                 </div>
-                <PullOriginBadge
-                    sourceType="REDDIT"
-                    apiConfig={{ pull_mode: reddit.pull_mode }}
-                    pullingEnv={pullingEnv.data}
-                />
+                <p className="flex items-start gap-1.5 text-[11px] text-muted-foreground">
+                    <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+                    <span>
+                        Subreddits added here ingest community posts into <strong className="text-foreground">News</strong>. Podcast citation mining (<code className="font-mono">Reddit graph</code>) is configured separately in{' '}
+                        <Link href="/platform/media/sources?tab=policy" className="font-medium text-primary underline underline-offset-4">
+                            Media Sources → Policy
+                        </Link>
+                        .
+                    </span>
+                </p>
             </div>
 
             {/* Subreddit input */}
