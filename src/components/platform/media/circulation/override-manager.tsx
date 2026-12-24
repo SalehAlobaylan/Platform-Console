@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { Plus, ShieldCheck, Trash2 } from 'lucide-react';
+import { Plus, ShieldCheck, Trash2, X } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -23,11 +23,13 @@ const OVERRIDE_TYPES: Array<{ value: string; label: string; hint: string }> = [
 interface OverrideManagerProps {
     overrides: MediaCirculationOverride[];
     acting: boolean;
+    embedded?: boolean;
     onCreate: (data: MediaCirculationOverrideRequest) => void;
     onDelete: (id: string) => void;
 }
 
-export function OverrideManager({ overrides, acting, onCreate, onDelete }: OverrideManagerProps) {
+export function OverrideManager({ overrides, acting, embedded = false, onCreate, onDelete }: OverrideManagerProps) {
+    const [composerOpen, setComposerOpen] = useState(false);
     const [subjectKind, setSubjectKind] = useState('source');
     const [subjectID, setSubjectID] = useState('');
     const [overrideType, setOverrideType] = useState('premium_source');
@@ -49,111 +51,140 @@ export function OverrideManager({ overrides, acting, onCreate, onDelete }: Overr
         });
         setSubjectID('');
         setNotes('');
+        setComposerOpen(false);
     };
 
     return (
-        <section className="mt-8">
-            <div className="flex items-center gap-2">
-                <ShieldCheck className="h-4 w-4 text-news" />
-                <h3 className="text-sm font-semibold">Human exceptions</h3>
-            </div>
-            <p className="mt-1 text-xs leading-5 text-muted-foreground">
-                Standing rules the engine must respect before recommending anything — they outlive individual
-                recommendation cycles.
-            </p>
-
-            <div className="mt-4 space-y-3 rounded-lg border border-border bg-background p-3">
-                <div className="grid gap-3 sm:grid-cols-2">
-                    <div className="space-y-1.5">
-                        <Label className="text-xs">Rule</Label>
-                        <Select value={overrideType} onValueChange={setOverrideType}>
-                            <SelectTrigger className="h-9">
-                                <SelectValue />
-                            </SelectTrigger>
-                            <SelectContent>
-                                {OVERRIDE_TYPES.map((type) => (
-                                    <SelectItem key={type.value} value={type.value}>
-                                        {type.label}
-                                    </SelectItem>
-                                ))}
-                            </SelectContent>
-                        </Select>
-                        {selectedType && <p className="text-[11px] text-muted-foreground">{selectedType.hint}</p>}
+        <section className={embedded ? 'px-5 py-4' : 'rounded-xl border border-border bg-card p-5'}>
+            <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                    <div className="flex items-center gap-2">
+                        <ShieldCheck className="h-4 w-4 text-news" />
+                        <h2 className="text-sm font-semibold text-foreground">Human exceptions</h2>
+                        {overrides.length > 0 ? (
+                            <Badge variant="outline" className="px-1.5 py-0 text-[11px] tabular-nums">
+                                {overrides.length}
+                            </Badge>
+                        ) : null}
                     </div>
-                    <div className="space-y-1.5">
-                        <Label className="text-xs">Applies to</Label>
-                        <Select
-                            value={subjectKind}
-                            onValueChange={(value) => {
-                                setSubjectKind(value);
-                                setSubjectID('');
-                            }}
-                        >
-                            <SelectTrigger className="h-9">
-                                <SelectValue />
-                            </SelectTrigger>
-                            <SelectContent>
-                                <SelectItem value="source">A media source</SelectItem>
-                                <SelectItem value="item">A single item</SelectItem>
-                                <SelectItem value="family">An item family</SelectItem>
-                            </SelectContent>
-                        </Select>
-                    </div>
-                </div>
-
-                <div className="space-y-1.5">
-                    <Label className="text-xs">{subjectKind === 'source' ? 'Source' : 'Item ID'}</Label>
-                    {subjectKind === 'source' ? (
-                        <Select value={subjectID} onValueChange={setSubjectID}>
-                            <SelectTrigger className="h-9">
-                                <SelectValue placeholder={mediaSources.isLoading ? 'Loading sources…' : 'Choose a media source'} />
-                            </SelectTrigger>
-                            <SelectContent>
-                                {sourceOptions.map((source) => (
-                                    <SelectItem key={source.id} value={source.id}>
-                                        <span dir="auto">{source.name}</span>
-                                    </SelectItem>
-                                ))}
-                            </SelectContent>
-                        </Select>
-                    ) : (
-                        <Input
-                            value={subjectID}
-                            onChange={(e) => setSubjectID(e.target.value)}
-                            placeholder="Paste the content item ID"
-                            className="h-9"
-                        />
-                    )}
-                </div>
-
-                <div className="space-y-1.5">
-                    <Label className="text-xs">Why (optional)</Label>
-                    <Input
-                        value={notes}
-                        onChange={(e) => setNotes(e.target.value)}
-                        placeholder="Shown in the recommendation's proof"
-                        className="h-9"
-                    />
+                    <p className="mt-0.5 text-xs text-muted-foreground">
+                        Standing rules the engine must respect across cycles.
+                    </p>
                 </div>
 
                 <Button
                     type="button"
-                    disabled={!canSubmit}
-                    onClick={submit}
-                    className="w-full bg-news text-news-foreground hover:bg-news/90"
+                    variant={composerOpen ? 'ghost' : 'outline'}
+                    size="sm"
+                    onClick={() => setComposerOpen((open) => !open)}
                 >
-                    <Plus className="mr-2 h-4 w-4" />
-                    Add exception
+                    {composerOpen ? (
+                        <>
+                            <X className="mr-1.5 h-3.5 w-3.5" />
+                            Cancel
+                        </>
+                    ) : (
+                        <>
+                            <Plus className="mr-1.5 h-3.5 w-3.5" />
+                            Add exception
+                        </>
+                    )}
                 </Button>
             </div>
 
-            <div className="mt-4 space-y-2">
-                {overrides.length === 0 ? (
-                    <p className="rounded-lg border border-dashed border-border p-4 text-center text-sm text-muted-foreground">
-                        No exceptions yet. The engine follows policy alone.
-                    </p>
-                ) : (
-                    overrides.map((row) => (
+            {composerOpen ? (
+                <div className="mt-4 space-y-3 rounded-lg border border-border bg-muted/25 p-4">
+                    <div className="grid gap-3 md:grid-cols-3">
+                        <div className="space-y-1.5">
+                            <Label className="text-xs">Rule</Label>
+                            <Select value={overrideType} onValueChange={setOverrideType}>
+                                <SelectTrigger className="h-9">
+                                    <SelectValue />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    {OVERRIDE_TYPES.map((type) => (
+                                        <SelectItem key={type.value} value={type.value}>
+                                            {type.label}
+                                        </SelectItem>
+                                    ))}
+                                </SelectContent>
+                            </Select>
+                            {selectedType ? <p className="text-[11px] text-muted-foreground">{selectedType.hint}</p> : null}
+                        </div>
+
+                        <div className="space-y-1.5">
+                            <Label className="text-xs">Applies to</Label>
+                            <Select
+                                value={subjectKind}
+                                onValueChange={(value) => {
+                                    setSubjectKind(value);
+                                    setSubjectID('');
+                                }}
+                            >
+                                <SelectTrigger className="h-9">
+                                    <SelectValue />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    <SelectItem value="source">A media source</SelectItem>
+                                    <SelectItem value="item">A single item</SelectItem>
+                                    <SelectItem value="family">An item family</SelectItem>
+                                </SelectContent>
+                            </Select>
+                        </div>
+
+                        <div className="space-y-1.5">
+                            <Label className="text-xs">{subjectKind === 'source' ? 'Source' : 'Item ID'}</Label>
+                            {subjectKind === 'source' ? (
+                                <Select value={subjectID} onValueChange={setSubjectID}>
+                                    <SelectTrigger className="h-9">
+                                        <SelectValue placeholder={mediaSources.isLoading ? 'Loading sources…' : 'Choose a media source'} />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        {sourceOptions.map((source) => (
+                                            <SelectItem key={source.id} value={source.id}>
+                                                <span dir="auto">{source.name}</span>
+                                            </SelectItem>
+                                        ))}
+                                    </SelectContent>
+                                </Select>
+                            ) : (
+                                <Input
+                                    value={subjectID}
+                                    onChange={(e) => setSubjectID(e.target.value)}
+                                    placeholder="Paste the content item ID"
+                                    className="h-9"
+                                />
+                            )}
+                        </div>
+                    </div>
+
+                    <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
+                        <div className="flex-1 space-y-1.5">
+                            <Label className="text-xs">Why (optional)</Label>
+                            <Input
+                                value={notes}
+                                onChange={(e) => setNotes(e.target.value)}
+                                placeholder="Shown in the recommendation's proof"
+                                className="h-9"
+                            />
+                        </div>
+                        <Button
+                            type="button"
+                            size="sm"
+                            disabled={!canSubmit}
+                            onClick={submit}
+                            className="h-9 bg-news text-news-foreground hover:bg-news/90"
+                        >
+                            <Plus className="mr-1.5 h-3.5 w-3.5" />
+                            Save exception
+                        </Button>
+                    </div>
+                </div>
+            ) : null}
+
+            {overrides.length > 0 ? (
+                <div className="mt-4 grid gap-2 md:grid-cols-2">
+                    {overrides.map((row) => (
                         <OverrideRow
                             key={row.id}
                             row={row}
@@ -161,9 +192,13 @@ export function OverrideManager({ overrides, acting, onCreate, onDelete }: Overr
                             acting={acting}
                             onDelete={onDelete}
                         />
-                    ))
-                )}
-            </div>
+                    ))}
+                </div>
+            ) : !composerOpen ? (
+                <p className="mt-2 text-xs text-muted-foreground/80">
+                    No exceptions configured — the engine follows policy alone.
+                </p>
+            ) : null}
         </section>
     );
 }
@@ -181,7 +216,7 @@ function OverrideRow({
 }) {
     const label = OVERRIDE_TYPES.find((t) => t.value === row.override_type)?.label ?? row.override_type.replace(/_/g, ' ');
     return (
-        <div className="flex items-start justify-between gap-3 rounded-lg border border-border bg-background p-3">
+        <div className="flex items-start justify-between gap-3 rounded-lg border border-border bg-background/60 p-3">
             <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
                     <Badge variant="outline" className={cn('border-news/40 bg-news/10 text-news')}>
@@ -192,11 +227,11 @@ function OverrideRow({
                 <p className="mt-1.5 truncate text-sm font-medium" dir="auto">
                     {sourceName ?? row.subject_id}
                 </p>
-                {row.notes && (
+                {row.notes ? (
                     <p className="mt-0.5 line-clamp-2 text-xs text-muted-foreground" dir="auto">
                         {row.notes}
                     </p>
-                )}
+                ) : null}
                 <p className="mt-1 text-[11px] text-muted-foreground">
                     Added {formatRelativeTime(row.created_at)}
                     {row.set_by ? ` by ${row.set_by}` : ''}

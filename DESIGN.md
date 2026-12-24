@@ -8,9 +8,9 @@ must feel native beside these three reference surfaces:
   refresh/error behavior, and domain drill-down cards.
 - **Media Library** — management hierarchy, configuration cards, filter bars,
   gallery/table views, selection, pagination, and confirmation dialogs.
-- **Media Circulation** — operational cockpit hierarchy, scoped domain accent,
-  decision queue, selected-item inspector, URL-backed state, and responsive
-  sheets.
+- **Media Circulation** — control-first system hierarchy, compact vital strip,
+  inline policy and mode controls, opt-in decision queue and diagnostics,
+  and URL-backed state (zero desktop right-side drawers).
 
 When this document and a generic design convention disagree, follow these
 reference pages and the shared primitives they use. For new or revised system
@@ -59,9 +59,9 @@ An accent may appear in an overline, icon, 2px rail, active tab underline,
 selected row tint, compact chart, or primary domain action. It must not replace
 the standard background, text, card, border, input, or focus tokens.
 
-Media Circulation's dark cockpit hero is an intentional exception for the
-top-level operational summary. It remains one contained `rounded-xl` surface;
-the queue, inspector, forms, and sheets return to standard Console cards.
+System control pages (including Media Circulation) use standard Console `Card`
+surfaces (`bg-card`, `border-border`) with a compact header and quiet vital
+strip rather than oversized dark gradient heroes or desktop right-side drawers.
 
 Never import the public client’s Newsprint & Red identity, consumer typography,
 full-page paper treatment, red evidence spines, or consumer navigation patterns
@@ -136,38 +136,50 @@ Use this pattern when administrators browse, filter, select, and mutate records.
    a specific title, consequence description, Cancel, and the accurately named
    action. Destructive confirmation uses the destructive variant.
 
-### C. Media Circulation cockpit pattern
+### C. Media Circulation & system control pattern
 
-Use this pattern when the page combines health, recommendation triage, and a
-detailed proof inspector.
+Use this pattern when a page controls an automated or semi-automated engine
+(Media Circulation, News, Media Studio, Enrichment, Intelligence, Pipeline,
+System Health).
 
-1. A contained cockpit hero may summarize identity, health badge, generated
-   time, primary operational control, action menu, four compact vitals, and a
-   small interactive visualization. Keep padding at `p-5 md:p-6` and internal
-   gaps at 3–6.
-2. Supporting proof/status panels are standard Console surfaces and follow the
-   hero in priority order.
-3. Main work area uses
-   `xl:grid-cols-[minmax(0,1fr)_360px]`, `items-start`, and `gap-4`.
-4. The primary queue is one `rounded-xl border bg-card`:
-   - horizontally scrollable tab rail;
-   - counts in compact badges;
-   - active tab shown by text emphasis and a 2px domain underline;
-   - search and contextual filters in a bordered `p-3` toolbar;
-   - rows separated by `divide-y divide-border`;
-   - selected row uses a light domain tint and a narrow lane rule;
-   - row title is `text-sm font-medium`, proof is `text-xs muted`, and numeric
-     priority is tabular.
-5. Desktop inspector is `hidden xl:block`, sticky at `top-6`, and exactly 360px
-   through the parent grid. It uses a standard bordered card and groups proof,
-   score factors, evidence, and actions into sections.
-6. Narrow screens open proof in a bottom `Sheet` with `max-h-[86vh]` and
-   scrolling. Configuration opens in a right `Sheet`, full width on mobile and
-   `sm:max-w-xl` on larger screens.
-7. Selection, tab, query, filter, inspector, policy, and trace state should be
+1. **Control-first header with unmistakable Engine On/Off + Mode**:
+   Lead with a compact, native Console header (`rounded-xl border bg-card`)
+   containing identity, status badge, updated timestamp, a prominent
+   **Engine On/Off** switch (tinted green when active, amber with explicit
+   *"Workflow off"* copy when toggled off so operators immediately know the
+   workflow is killed), a compact **Operating mode** selector (steerable from
+   any tab), a secondary check/refresh button, and an overflow menu for
+   related workspaces. Place a single quiet horizontal vital strip beneath a
+   `border-t` divider for live pressure, budget, backlog, and queue counts—no
+   oversized dark gradient heroes or telemetry walls above controls.
+2. **Primary workspace tabs (`Controls | Decisions | Diagnostics`)**:
+   - **Controls (default)** separates **Tier 1 daily controls** from **Tier 2
+     tuning** so the entire control plane fits calmly above the fold:
+     - *Tier 1 (always visible)*: Horizontal Operating mode cards (1-click
+       save with concise behavioral effect lines), inline Human Exceptions
+       (collapsible add form + compact active-rule grid), and Autopilot status.
+     - *Tier 2 (collapsed by default)*: Numeric limits & cadence render as a
+       single live summary row (`Floor · Margin · Caps · Cadence`) with an
+       `Edit limits` toggle. Expanding reveals balanced logical field groups
+       (no orphan inputs) and shows `Discard` / `Save` only when dirty.
+   - **Decisions / Queue** (when human triage exists):
+     `xl:grid-cols-[minmax(0,1fr)_360px]` with a single bordered queue card and
+     a sticky 360px desktop inspector. On narrow screens (`< xl`), proof opens
+     in a bottom `Sheet` (`max-h-[86vh]`).
+   - **Diagnostics (opt-in)**: Proof spines, shelf histograms, supply
+     continuity, source diversity, and run ledgers live here so normal
+     operations remain calm. Tab badges must reflect a single coherent unit
+     (e.g., open operational episodes)—never sum unrelated metrics.
+3. **No desktop right-side drawers (`side="right"`)**: Never put policy,
+   configuration, value tuning, or run ledgers inside a right-side slide-over
+   `Sheet` on desktop. Use inline Controls cards, dedicated tabs, or inline
+   row expansion instead. Reserve `Sheet` for mobile navigation (`side="left"`)
+   and narrow-screen bottom sheets (`side="bottom"`), and reserve centered
+   `Dialog` for short, high-consequence confirmations.
+4. Selection, view, tab, query, filter, inspector, and trace state should be
    URL-backed when users need refresh-safe or shareable operational context.
-8. Skeletons match the hero and work-area geometry: a large rounded hero plus
-   queue and desktop inspector blocks.
+5. Skeletons match the compact header and inline control geometry rather than
+   an oversized hero block.
 
 ## 5. Shared component and sizing rules
 

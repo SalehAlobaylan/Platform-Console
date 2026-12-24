@@ -2,31 +2,140 @@
 
 import { ExternalLink, RefreshCw, ShieldCheck } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { cn } from '@/lib/utils';
 import type { MediaSourceDiversity } from '@/types/platform/media-circulation';
 
-export function SourceDiversityPanel({ data, isLoading, isError }: { data?: MediaSourceDiversity; isLoading: boolean; isError: boolean }) {
-    if (isLoading) return <Card className="rounded-sm border-foreground/30 shadow-none"><CardContent className="flex items-center gap-2 p-5 text-sm text-muted-foreground"><RefreshCw className="h-4 w-4 animate-spin" />Loading source yield evidence</CardContent></Card>;
-    if (isError || !data) return <Card className="rounded-sm border-amber-500/40 shadow-none"><CardContent className="p-5 text-sm text-muted-foreground">Source diversity is not qualified yet. The CMS migration or tenant-scoped evidence may still be pending.</CardContent></Card>;
+export function SourceDiversityPanel({
+    data,
+    isLoading,
+    isError,
+}: {
+    data?: MediaSourceDiversity;
+    isLoading: boolean;
+    isError: boolean;
+}) {
+    if (isLoading) {
+        return (
+            <section className="rounded-xl border border-border bg-card p-4">
+                <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                    <RefreshCw className="h-4 w-4 animate-spin" />
+                    Loading source yield evidence…
+                </div>
+            </section>
+        );
+    }
+
+    if (isError || !data) {
+        return (
+            <section className="rounded-xl border border-dashed border-amber-500/40 bg-card/40 p-4">
+                <p className="text-sm font-semibold">Pods source readiness</p>
+                <p className="mt-1 text-sm text-muted-foreground">
+                    Source diversity is not qualified yet. The CMS migration or tenant-scoped evidence may still be pending.
+                </p>
+            </section>
+        );
+    }
+
     const failing = data.sources.filter((source) => !source.producing).slice(0, 6);
-    return <Card className="rounded-sm border-foreground/30 shadow-none">
-        <CardHeader className="pb-3">
+
+    return (
+        <section className="rounded-xl border border-border bg-card p-4" aria-labelledby="source-diversity-title">
             <div className="flex flex-wrap items-start justify-between gap-3">
-                <div><CardTitle className="font-serif text-xl">Pods source readiness</CardTitle><CardDescription>Only active, scheduled, healthy sources with recent visible output count.</CardDescription></div>
-                <Badge variant={data.qualified ? 'success' : 'warning'} className="rounded-sm"><ShieldCheck className="me-1 h-3 w-3" />{data.producing_source_count}/{data.target_producing_sources} producing</Badge>
+                <div>
+                    <p className="brand-overline text-muted-foreground">Source yield</p>
+                    <h2 id="source-diversity-title" className="mt-1 text-base font-semibold tracking-tight">
+                        Pods source readiness
+                    </h2>
+                    <p className="mt-1 text-sm text-muted-foreground">
+                        Only active, scheduled, healthy sources with recent visible output count.
+                    </p>
+                </div>
+                <Badge
+                    variant="outline"
+                    className={cn(
+                        'gap-1 border px-2 py-0.5 text-xs',
+                        data.qualified
+                            ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400'
+                            : 'border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300'
+                    )}
+                >
+                    <ShieldCheck className="h-3.5 w-3.5" />
+                    {data.producing_source_count}/{data.target_producing_sources} producing
+                </Badge>
             </div>
-        </CardHeader>
-        <CardContent className="space-y-4">
-            <div className="grid grid-cols-2 gap-px overflow-hidden rounded-sm border border-foreground/20 bg-foreground/20 sm:grid-cols-4">
+
+            <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
                 <Metric label="Target" value={data.target_producing_sources} />
-                <Metric label="Qualified" value={data.producing_source_count} />
-                <Metric label="Gap" value={data.gap} />
+                <Metric
+                    label="Qualified"
+                    value={data.producing_source_count}
+                    valueClass="text-emerald-600 dark:text-emerald-400"
+                />
+                <Metric
+                    label="Gap"
+                    value={data.gap}
+                    valueClass={data.gap > 0 ? 'text-amber-600 dark:text-amber-300' : undefined}
+                />
                 <Metric label="Inventory" value={data.sources.length} />
             </div>
-            {failing.length > 0 ? <div className="divide-y divide-foreground/10 rounded-sm border border-foreground/15">{failing.map((source) => <div key={source.source_id} className="flex flex-wrap items-center justify-between gap-3 p-3 text-sm"><div><div className="font-medium">{source.source_name}</div><div className="font-mono text-[11px] uppercase tracking-wider text-muted-foreground">{source.failing_boundary}</div><div className="mt-1 text-xs text-muted-foreground">{source.fetched_candidates_30d} fetched → {source.filtered_candidates_30d} filtered → {source.legal_candidates_30d} legal → {source.ready_visible_units_30d} visible / 30d</div></div><div className="flex items-center gap-3 text-xs text-muted-foreground"><a className="inline-flex items-center gap-1 underline underline-offset-2" href={source.scheduling_diagnostics_url}>Schedule <ExternalLink className="h-3 w-3" /></a></div></div>)}</div> : <p className="text-sm text-emerald-700">All currently inventoried sources satisfy the producing definition.</p>}
-            <p className="text-xs text-muted-foreground">Approval remains human-controlled. Discovery links recommend candidates; they do not approve or mutate sources.</p>
-        </CardContent>
-    </Card>;
+
+            {failing.length > 0 ? (
+                <ul className="mt-4 divide-y divide-border/70 rounded-lg border border-border/70 bg-muted/20">
+                    {failing.map((source) => (
+                        <li key={source.source_id} className="flex flex-wrap items-center justify-between gap-3 px-3.5 py-2.5 text-sm">
+                            <div className="min-w-0">
+                                <div className="flex flex-wrap items-center gap-2">
+                                    <span className="font-medium">
+                                        <bdi dir="auto">{source.source_name}</bdi>
+                                    </span>
+                                    <Badge
+                                        variant="outline"
+                                        className="border-border bg-background/60 px-1.5 py-0 font-mono text-[10px] uppercase tracking-wide text-muted-foreground"
+                                    >
+                                        {source.failing_boundary.replace(/_/g, ' ')}
+                                    </Badge>
+                                </div>
+                                <div className="mt-1 text-xs tabular-nums text-muted-foreground">
+                                    {source.fetched_candidates_30d} fetched → {source.filtered_candidates_30d} filtered →{' '}
+                                    {source.legal_candidates_30d} legal → {source.ready_visible_units_30d} visible / 30d
+                                </div>
+                            </div>
+                            <a
+                                className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
+                                href={source.scheduling_diagnostics_url}
+                            >
+                                Schedule
+                                <ExternalLink className="h-3 w-3" />
+                            </a>
+                        </li>
+                    ))}
+                </ul>
+            ) : (
+                <p className="mt-4 rounded-lg bg-emerald-500/10 px-3 py-2 text-sm text-emerald-700 dark:text-emerald-400">
+                    All currently inventoried sources satisfy the producing definition.
+                </p>
+            )}
+
+            <p className="mt-3 text-xs text-muted-foreground">
+                Approval remains human-controlled. Discovery links recommend candidates; they do not approve or mutate sources.
+            </p>
+        </section>
+    );
 }
 
-function Metric({ label, value }: { label: string; value: number }) { return <div className="bg-card p-3"><div className="text-[11px] uppercase tracking-wider text-muted-foreground">{label}</div><div className="mt-1 font-mono text-lg">{value}</div></div>; }
+function Metric({
+    label,
+    value,
+    valueClass,
+}: {
+    label: string;
+    value: number;
+    valueClass?: string;
+}) {
+    return (
+        <div className="rounded-lg border border-border/70 bg-muted/30 px-3 py-2">
+            <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{label}</p>
+            <p className={cn('mt-0.5 text-xl font-semibold tabular-nums', valueClass)}>{value}</p>
+        </div>
+    );
+}

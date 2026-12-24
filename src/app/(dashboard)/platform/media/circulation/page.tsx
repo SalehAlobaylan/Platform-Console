@@ -1,7 +1,9 @@
 'use client';
 
+import { useState } from 'react';
 import {
     useApplyRecommendation,
+    useBatchRecommendationAction,
     useCreateMediaCirculationOverride,
     useDeleteMediaCirculationOverride,
     useDismissRecommendation,
@@ -17,18 +19,25 @@ import {
 import { MediaCirculationCockpitView } from '@/components/platform/media/circulation/media-circulation-cockpit';
 
 export default function MediaCirculationPage() {
+    const [actingID, setActingID] = useState<string | null>(null);
     const cockpit = useMediaCirculationCockpit();
     const generate = useGenerateMediaCirculationRecommendations();
     const overrides = useMediaCirculationOverrides();
     const updatePolicy = useUpdateMediaCirculationPolicy();
     const apply = useApplyRecommendation();
     const dismiss = useDismissRecommendation();
+    const batchAction = useBatchRecommendationAction();
     const revert = useRevertRecommendation();
     const createOverride = useCreateMediaCirculationOverride();
     const deleteOverride = useDeleteMediaCirculationOverride();
     const supply = useMediaSupplyStatus();
     const supplyEpisodes = useMediaSupplyEpisodes();
     const diversity = useMediaSourceDiversity();
+
+    const runRowAction = (id: string, mutate: (targetID: string, opts: { onSettled: () => void }) => void) => {
+        setActingID(id);
+        mutate(id, { onSettled: () => setActingID((current) => (current === id ? null : current)) });
+    };
 
     return (
         <MediaCirculationCockpitView
@@ -37,12 +46,23 @@ export default function MediaCirculationPage() {
             loading={cockpit.isLoading}
             fetching={cockpit.isFetching}
             generating={generate.isPending}
-            acting={apply.isPending || dismiss.isPending || revert.isPending || createOverride.isPending || deleteOverride.isPending}
+            acting={
+                apply.isPending ||
+                dismiss.isPending ||
+                batchAction.isPending ||
+                revert.isPending ||
+                createOverride.isPending ||
+                deleteOverride.isPending
+            }
+            actingID={actingID}
+            batchActing={batchAction.isPending}
             savingPolicy={updatePolicy.isPending}
             onGenerate={() => generate.mutate()}
-            onApply={(id) => apply.mutate(id)}
-            onDismiss={(id) => dismiss.mutate(id)}
-            onRevert={(id) => revert.mutate(id)}
+            onApply={(id) => runRowAction(id, apply.mutate)}
+            onDismiss={(id) => runRowAction(id, dismiss.mutate)}
+            onBatchApply={(ids) => batchAction.mutate({ ids, action: 'apply' })}
+            onBatchDismiss={(ids) => batchAction.mutate({ ids, action: 'dismiss' })}
+            onRevert={(id) => runRowAction(id, revert.mutate)}
             onSavePolicy={(data) => updatePolicy.mutate(data)}
             onCreateOverride={(data) => createOverride.mutate(data)}
             onDeleteOverride={(id) => deleteOverride.mutate(id)}

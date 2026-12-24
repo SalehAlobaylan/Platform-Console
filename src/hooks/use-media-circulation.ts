@@ -491,6 +491,44 @@ export function useDismissRecommendation() {
     });
 }
 
+export function useBatchRecommendationAction() {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: async ({ ids, action }: { ids: string[]; action: 'apply' | 'dismiss' }) => {
+            const runner = action === 'apply' ? applyMediaCirculationRecommendation : dismissMediaCirculationRecommendation;
+            const results = await Promise.allSettled(ids.map((id) => runner(id)));
+            const succeeded = results.filter((r) => r.status === 'fulfilled').length;
+            const failed = results.length - succeeded;
+            return { action, total: ids.length, succeeded, failed };
+        },
+        onSuccess: ({ action, total, succeeded, failed }) => {
+            queryClient.invalidateQueries({
+                queryKey: mediaCirculationKeys.all,
+            });
+            const verb = action === 'apply' ? 'Applied' : 'Dismissed';
+            if (failed === 0) {
+                toast({
+                    title: `${verb} ${succeeded} recommendation${succeeded === 1 ? '' : 's'}`,
+                    variant: 'success',
+                });
+            } else {
+                toast({
+                    title: `${verb} ${succeeded} of ${total}`,
+                    description: `${failed} failed — check individual items for details.`,
+                    variant: 'destructive',
+                });
+            }
+        },
+        onError: (err: Error) => {
+            toast({
+                title: 'Batch action failed',
+                description: err.message,
+                variant: 'destructive',
+            });
+        },
+    });
+}
+
 export function useRevertRecommendation() {
     const queryClient = useQueryClient();
     return useMutation({

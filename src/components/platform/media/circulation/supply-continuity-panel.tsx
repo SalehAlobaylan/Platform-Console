@@ -331,7 +331,7 @@ export function SupplyContinuityPanel({
 		  {Object.entries(operational.owners).filter(([, owner]) => owner.state !== 'ready').map(([owner, readiness]) => <span key={owner} className="text-amber-700 dark:text-amber-300">{ar ? 'مالك الإجراء غير متاح:' : 'Action owner unavailable:'} <bdi dir="ltr">{owner}</bdi>{readiness.detail ? <> · <span dir="auto">{readiness.detail}</span></> : null}</span>)}
         </div>
         {operational.unknowns.length > 0 ? <p className="mt-1 text-xs text-muted-foreground" dir="auto">{operational.unknowns.join(' ')}</p> : null}
-		{operational.metrics.samples.length > 0 ? <div className="mt-2 flex flex-wrap gap-1.5" aria-label={ar ? 'مقاييس تشغيل استمرارية الإمداد' : 'Supply continuity operational metrics'}>{operational.metrics.samples.slice(0, 8).map((sample) => <Badge key={`${sample.name}:${sample.owner}:${sample.stage}`} variant="outline"><span>{sample.name.replaceAll('_', ' ')}</span>&nbsp;<bdi dir="ltr">{sample.value.toFixed(sample.unit === 'seconds' ? 0 : 0)} {sample.unit === 'seconds' ? 's' : ''}</bdi></Badge>)}</div> : null}
+		{operational.metrics.samples.length > 0 ? <SupplyMetricChips samples={operational.metrics.samples} ar={ar} /> : null}
         <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-border/60 pt-3">
           <OperatorLaunchLink
             context={supplyOperatorContext(openEpisode?.id)}
@@ -684,6 +684,75 @@ function ProofSegment({
       </div>
       <p className="mt-2 text-2xl font-semibold tabular-nums">{value}</p>
       <p className="mt-0.5 text-[11px] leading-4 opacity-80">{detail}</p>
+    </div>
+  );
+}
+
+function formatMetricDuration(seconds: number): string {
+  const total = Math.max(0, Math.round(seconds));
+  if (total >= 3600) {
+    const h = Math.floor(total / 3600);
+    const m = Math.floor((total % 3600) / 60);
+    return m > 0 ? `${h}h ${m}m` : `${h}h`;
+  }
+  if (total >= 60) {
+    const m = Math.floor(total / 60);
+    const s = total % 60;
+    return s > 0 ? `${m}m ${s}s` : `${m}m`;
+  }
+  return `${total}s`;
+}
+
+function SupplyMetricChips({
+  samples,
+  ar,
+}: {
+  samples: MediaSupplyStatusResponse['operational']['metrics']['samples'];
+  ar: boolean;
+}) {
+  const [showZero, setShowZero] = useState(false);
+  const bounded = samples.slice(0, 8);
+  const nonZero = bounded.filter((sample) => sample.value !== 0);
+  const zeroCount = bounded.length - nonZero.length;
+  const visible = showZero || nonZero.length === 0 ? bounded : nonZero;
+
+  return (
+    <div
+      className="mt-2 flex flex-wrap items-center gap-1.5"
+      aria-label={ar ? 'مقاييس تشغيل استمرارية الإمداد' : 'Supply continuity operational metrics'}
+    >
+      {visible.map((sample) => {
+        const formatted =
+          sample.unit === 'seconds'
+            ? formatMetricDuration(sample.value)
+            : sample.value.toFixed(0);
+        return (
+          <Badge
+            key={`${sample.name}:${sample.owner}:${sample.stage}`}
+            variant="outline"
+            title={sample.unit === 'seconds' ? `${Math.round(sample.value)}s` : undefined}
+            className={cn(
+              sample.value > 0 && 'border-amber-500/35 bg-amber-500/10 text-amber-800 dark:text-amber-200'
+            )}
+          >
+            <span className="capitalize">{sample.name.replaceAll('_', ' ')}</span>&nbsp;
+            <bdi dir="ltr" className="font-semibold tabular-nums">
+              {formatted}
+            </bdi>
+          </Badge>
+        );
+      })}
+      {zeroCount > 0 && nonZero.length > 0 ? (
+        <button
+          type="button"
+          onClick={() => setShowZero((prev) => !prev)}
+          className="rounded-full border border-border/70 px-2 py-0.5 text-[11px] text-muted-foreground transition-colors hover:border-border hover:text-foreground"
+        >
+          {showZero
+            ? ar ? 'إخفاء الأصفار' : 'Hide zeros'
+            : ar ? `+${zeroCount} صفر` : `+${zeroCount} zero`}
+        </button>
+      ) : null}
     </div>
   );
 }

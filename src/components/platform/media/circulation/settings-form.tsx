@@ -1,17 +1,17 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import { Loader2, ShieldCheck, Gauge, Radio } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { Check, ChevronDown, ChevronUp, Gauge, Loader2, Radio, RotateCcw, ShieldCheck } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Switch } from '@/components/ui/switch';
 import { cn } from '@/lib/utils';
 import type { MediaCirculationPolicy } from '@/types/platform/media-circulation';
 
 interface SettingsFormProps {
     policy?: MediaCirculationPolicy;
     saving: boolean;
+    embedded?: boolean;
     onSave: (data: Partial<MediaCirculationPolicy>) => void;
 }
 
@@ -20,81 +20,108 @@ const PRESETS = [
         value: 'conservative',
         label: 'Conservative',
         description: 'Protects current library quality; slow intake.',
+        effect: 'High quality bar · slow pull',
         icon: ShieldCheck,
     },
     {
         value: 'balanced',
         label: 'Balanced',
         description: 'Keeps pull and cost hygiene in tension.',
+        effect: 'Steady pull · cost-aware',
         icon: Gauge,
     },
     {
         value: 'intake_hungry',
         label: 'Intake hungry',
         description: 'Pulls harder when duration buckets are thin.',
+        effect: 'Aggressive on thin buckets',
         icon: Radio,
     },
 ] as const;
 
-const PRESS_TEXT = 'text-news';
-const PRESS_SELECTED = 'border-news bg-news/10';
-const PRESS_BUTTON = 'border-news bg-news text-news-foreground hover:bg-news/90 hover:text-news-foreground';
+type NumericField = {
+    key: keyof MediaCirculationPolicy;
+    label: string;
+    hint: string;
+    step: string;
+    suffix?: string;
+};
 
-const NUMERIC_FIELDS: { key: keyof MediaCirculationPolicy; label: string; step: string; suffix?: string }[] = [
-    { key: 'value_floor', label: 'Value floor', step: '0.01' },
-    { key: 'marginal_margin', label: 'Marginal margin', step: '0.01' },
-    { key: 'freshness_demand_weight', label: 'Freshness weight', step: '0.01' },
-    { key: 'max_intake_per_cycle', label: 'Cycle intake cap', step: '1' },
-    { key: 'max_intake_per_source_per_cycle', label: 'Per-source cap', step: '1' },
-    { key: 'source_min_interval_minutes', label: 'Minimum source interval', step: '1', suffix: 'min' },
-    { key: 'source_max_interval_minutes', label: 'Maximum source interval', step: '1', suffix: 'min' },
+const SCORING_FIELDS: NumericField[] = [
+    { key: 'value_floor', label: 'Value floor', hint: 'Minimum quality score to pull', step: '0.01' },
+    { key: 'marginal_margin', label: 'Marginal margin', hint: 'Buffer above floor for intake', step: '0.01' },
+    { key: 'freshness_demand_weight', label: 'Freshness weight', hint: 'Priority for newer episodes', step: '0.01' },
 ];
 
-const AUTOPILOT_FIELDS: { key: keyof MediaCirculationPolicy; label: string; step: string; suffix?: string }[] = [
-    { key: 'autopilot_interval_minutes', label: 'Run cadence', step: '1', suffix: 'min' },
-    { key: 'autopilot_max_actions_per_run', label: 'Actions per run', step: '1' },
-    { key: 'autopilot_max_atomize_per_run', label: 'Atomize per run', step: '1' },
-    { key: 'autopilot_max_queue_depth', label: 'Max queue depth', step: '1' },
-    { key: 'autopilot_evict_confidence_floor', label: 'Evict confidence floor', step: '0.05' },
-    { key: 'autopilot_trust_min_decisions', label: 'Trust: min decisions', step: '1' },
-    { key: 'autopilot_trust_max_revert_pct', label: 'Trust: max revert', step: '1', suffix: '%' },
+const CADENCE_FIELDS: NumericField[] = [
+    { key: 'max_intake_per_cycle', label: 'Cycle intake cap', hint: 'Max items pulled per cycle', step: '1' },
+    { key: 'max_intake_per_source_per_cycle', label: 'Per-source cap', hint: 'Max items per source per cycle', step: '1' },
+    { key: 'source_min_interval_minutes', label: 'Min source interval', hint: 'Shortest poll interval', step: '1', suffix: 'min' },
+    { key: 'source_max_interval_minutes', label: 'Max source interval', hint: 'Longest backoff interval', step: '1', suffix: 'min' },
 ];
 
-export function SettingsForm({ policy, saving, onSave }: SettingsFormProps) {
+const ALL_NUMERIC_FIELDS = [...SCORING_FIELDS, ...CADENCE_FIELDS];
+
+function formatMinutesCompact(minutes: number): string {
+    if (!Number.isFinite(minutes) || minutes <= 0) return '0m';
+    if (minutes % 1440 === 0) return `${minutes / 1440}d`;
+    if (minutes % 60 === 0 && minutes >= 120) return `${minutes / 60}h`;
+    return `${minutes}m`;
+}
+
+export function SettingsForm({ policy, saving, embedded = false, onSave }: SettingsFormProps) {
     const [form, setForm] = useState<MediaCirculationPolicy | undefined>(policy);
+    const [limitsExpanded, setLimitsExpanded] = useState(false);
 
     useEffect(() => {
         setForm(policy);
     }, [policy]);
 
-    if (!form) {
-        return <p className="py-8 text-center text-sm text-muted-foreground">Loading policy...</p>;
+    const limitsDirty = useMemo(() => {
+        if (!policy || !form) return false;
+        return ALL_NUMERIC_FIELDS.some(({ key }) => Number(form[key] ?? 0) !== Number(policy[key] ?? 0));
+    }, [form, policy]);
+
+    if (!form || !policy) {
+        return <p className="py-8 text-center text-sm text-muted-foreground">Loading policy…</p>;
     }
 
     const setNum = (key: keyof MediaCirculationPolicy, value: string) =>
-        setForm({ ...form, [key]: Number(value) });
+        setForm({ ...form, [key]: value === '' ? 0 : Number(value) });
 
-    return (
-        <div className="space-y-6">
-            <div className="flex items-center justify-between gap-4 border-b border-border pb-4">
-                <div>
-                    <Label htmlFor="mc-enabled" className="text-sm font-semibold">
-                        Engine enabled
-                    </Label>
-                    <p className="mt-1 text-xs leading-5 text-muted-foreground">
-                        Generate and apply circulation recommendations for this tenant.
-                    </p>
+    const selectPreset = (presetValue: MediaCirculationPolicy['preset']) => {
+        if (saving || form.preset === presetValue) return;
+        const next = { ...form, preset: presetValue };
+        setForm(next);
+        onSave(next);
+    };
+
+    const resetLimits = () => setForm(policy);
+
+    const isExpanded = limitsExpanded || limitsDirty;
+    const sectionClass = embedded ? 'p-5' : 'rounded-xl border border-border bg-card p-5';
+    const compactSectionClass = embedded ? 'px-5 py-4' : 'rounded-xl border border-border bg-card px-5 py-4';
+
+    const content = (
+        <>
+            {/* Tier 1 Control: Operating Mode — always visible, 1-click switch */}
+            <section className={sectionClass}>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                        <h2 className="text-sm font-semibold text-foreground">Operating mode</h2>
+                        <p className="mt-0.5 text-xs text-muted-foreground">
+                            Choose how aggressively circulation pulls new media versus protecting storage and quality.
+                        </p>
+                    </div>
+                    {saving ? (
+                        <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            Saving…
+                        </span>
+                    ) : null}
                 </div>
-                <Switch
-                    id="mc-enabled"
-                    checked={form.enabled}
-                    onCheckedChange={(checked) => setForm({ ...form, enabled: checked })}
-                />
-            </div>
 
-            <div className="space-y-3">
-                <Label className="text-sm font-semibold">Operating preset</Label>
-                <div className="grid gap-2">
+                <div className="mt-4 grid gap-3 md:grid-cols-3" role="radiogroup" aria-label="Operating mode">
                     {PRESETS.map((preset) => {
                         const Icon = preset.icon;
                         const selected = form.preset === preset.value;
@@ -102,137 +129,184 @@ export function SettingsForm({ policy, saving, onSave }: SettingsFormProps) {
                             <button
                                 key={preset.value}
                                 type="button"
-                                onClick={() => setForm({ ...form, preset: preset.value })}
+                                role="radio"
+                                aria-checked={selected}
+                                disabled={saving}
+                                onClick={() => selectPreset(preset.value)}
                                 className={cn(
-                                    'flex items-start gap-3 rounded-md border p-3 text-left transition-colors',
+                                    'flex items-start justify-between gap-3 rounded-lg border p-3.5 text-left transition-colors',
                                     selected
-                                        ? cn(PRESS_SELECTED, 'text-foreground')
-                                        : 'border-border bg-background hover:bg-muted'
+                                        ? 'border-news bg-news/10 text-foreground'
+                                        : 'border-border bg-background/60 text-foreground hover:bg-muted/50'
                                 )}
                             >
-                                <Icon className={cn('mt-0.5 h-4 w-4', selected && PRESS_TEXT)} />
-                                <span>
-                                    <span className="block text-sm font-semibold">{preset.label}</span>
-                                    <span className="block text-xs leading-5 text-muted-foreground">
-                                        {preset.description}
+                                <div className="flex items-start gap-2.5">
+                                    <Icon className={cn('mt-0.5 h-4 w-4 shrink-0', selected ? 'text-news' : 'text-muted-foreground')} />
+                                    <div>
+                                        <span className="block text-sm font-semibold">{preset.label}</span>
+                                        <span className="mt-0.5 block text-xs leading-5 text-muted-foreground">
+                                            {preset.description}
+                                        </span>
+                                        <span className="mt-1.5 inline-block text-[11px] font-medium text-muted-foreground/85">
+                                            {preset.effect}
+                                        </span>
+                                    </div>
+                                </div>
+                                {selected ? (
+                                    <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-news text-news-foreground">
+                                        <Check className="h-3 w-3" />
                                     </span>
-                                </span>
+                                ) : null}
                             </button>
                         );
                     })}
                 </div>
-            </div>
+            </section>
 
-            <div className="space-y-3">
-                <div>
-                    <Label className="text-sm font-semibold">Advanced limits</Label>
-                    <p className="mt-1 text-xs text-muted-foreground">
-                        Tune only when the recommendation flow is consistently too timid or too eager.
-                    </p>
-                </div>
-                <div className="grid gap-3 sm:grid-cols-2">
-                    {NUMERIC_FIELDS.map(({ key, label, step, suffix }) => (
-                        <div key={key} className="space-y-1.5">
-                            <Label htmlFor={`mc-${key}`} className="text-xs">
-                                {label}
-                            </Label>
-                            <div className="relative">
-                                <Input
-                                    id={`mc-${key}`}
-                                    type="number"
-                                    step={step}
-                                    value={String(form[key] ?? '')}
-                                    onChange={(e) => setNum(key, e.target.value)}
-                                    className={suffix ? 'pr-12' : undefined}
-                                />
-                                {suffix && (
-                                    <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">
-                                        {suffix}
-                                    </span>
-                                )}
-                            </div>
+            {/* Tier 2 Tuning: Limits & Cadence — collapsed by default to a 1-line live summary */}
+            <section className={compactSectionClass}>
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                            <h2 className="text-sm font-semibold text-foreground">Limits &amp; cadence</h2>
+                            {limitsDirty ? (
+                                <span className="rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-0 text-[10px] font-semibold uppercase tracking-wide text-amber-300">
+                                    Unsaved changes
+                                </span>
+                            ) : null}
                         </div>
-                    ))}
-                </div>
-            </div>
-
-            <div className="space-y-3 border-t border-border pt-4">
-                <div className="flex items-center justify-between gap-4">
-                    <div>
-                        <Label htmlFor="mc-autopilot" className="text-sm font-semibold">
-                            Autopilot
-                        </Label>
-                        <p className="mt-1 text-xs leading-5 text-muted-foreground">
-                            Scheduled runs on the circulation pipeline. Observe = full dry-run ledger, zero side
-                            effects; Safe Auto executes only trust-earned, guardrailed actions. Deletes always
-                            require approval.
+                        <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs tabular-nums text-muted-foreground">
+                            <span>Floor {form.value_floor}</span>
+                            <span aria-hidden="true">·</span>
+                            <span>Margin {form.marginal_margin}</span>
+                            <span aria-hidden="true">·</span>
+                            <span>Freshness {form.freshness_demand_weight}</span>
+                            <span aria-hidden="true">·</span>
+                            <span>{form.max_intake_per_cycle}/cycle</span>
+                            <span aria-hidden="true">·</span>
+                            <span>{form.max_intake_per_source_per_cycle}/src</span>
+                            <span aria-hidden="true">·</span>
+                            <span>
+                                {formatMinutesCompact(form.source_min_interval_minutes)}–
+                                {formatMinutesCompact(form.source_max_interval_minutes)}
+                            </span>
                         </p>
                     </div>
-                    <Switch
-                        id="mc-autopilot"
-                        checked={form.autopilot_enabled}
-                        onCheckedChange={(checked) => setForm({ ...form, autopilot_enabled: checked })}
-                    />
+
+                    <div className="flex items-center gap-2">
+                        {limitsDirty ? (
+                            <>
+                                <Button type="button" variant="outline" size="sm" disabled={saving} onClick={resetLimits}>
+                                    <RotateCcw className="mr-1.5 h-3.5 w-3.5" />
+                                    Discard
+                                </Button>
+                                <Button
+                                    type="button"
+                                    size="sm"
+                                    disabled={saving}
+                                    onClick={() => onSave(form)}
+                                    className="bg-news text-news-foreground hover:bg-news/90"
+                                >
+                                    {saving ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : null}
+                                    Save limits
+                                </Button>
+                            </>
+                        ) : (
+                            <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                aria-expanded={isExpanded}
+                                onClick={() => setLimitsExpanded((open) => !open)}
+                            >
+                                {isExpanded ? (
+                                    <>
+                                        Done
+                                        <ChevronUp className="ml-1.5 h-3.5 w-3.5" />
+                                    </>
+                                ) : (
+                                    <>
+                                        Edit limits
+                                        <ChevronDown className="ml-1.5 h-3.5 w-3.5" />
+                                    </>
+                                )}
+                            </Button>
+                        )}
+                    </div>
                 </div>
 
-                {form.autopilot_enabled && (
-                    <>
-                        <div className="grid gap-2 sm:grid-cols-2">
-                            {(['observe', 'safe_auto'] as const).map((mode) => (
-                                <button
-                                    key={mode}
-                                    type="button"
-                                    onClick={() => setForm({ ...form, autopilot_mode: mode })}
-                                    className={cn(
-                                        'rounded-md border p-3 text-left transition-colors',
-                                        form.autopilot_mode === mode
-                                            ? cn(PRESS_SELECTED, 'text-foreground')
-                                            : 'border-border bg-background hover:bg-muted'
-                                    )}
-                                >
-                                    <span className="block text-sm font-semibold">
-                                        {mode === 'observe' ? 'Observe (shadow)' : 'Safe Auto'}
-                                    </span>
-                                    <span className="block text-xs leading-5 text-muted-foreground">
-                                        {mode === 'observe'
-                                            ? 'Runs everything, applies nothing — builds the would-apply evidence trail.'
-                                            : 'Auto-applies the trust-earned safe tier under caps and guardrails.'}
-                                    </span>
-                                </button>
-                            ))}
+                {isExpanded ? (
+                    <div className="mt-4 space-y-5 border-t border-border/70 pt-4">
+                        <div>
+                            <p className="mb-3 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                                Scoring thresholds
+                            </p>
+                            <div className="grid gap-4 sm:grid-cols-3">
+                                {SCORING_FIELDS.map((field) => (
+                                    <LimitInput
+                                        key={field.key}
+                                        field={field}
+                                        value={String(form[field.key] ?? '')}
+                                        onChange={(value) => setNum(field.key, value)}
+                                    />
+                                ))}
+                            </div>
                         </div>
-                        <div className="grid gap-3 sm:grid-cols-2">
-                            {AUTOPILOT_FIELDS.map(({ key, label, step, suffix }) => (
-                                <div key={key} className="space-y-1.5">
-                                    <Label htmlFor={`mc-${key}`} className="text-xs">
-                                        {label}
-                                    </Label>
-                                    <div className="relative">
-                                        <Input
-                                            id={`mc-${key}`}
-                                            type="number"
-                                            step={step}
-                                            value={String(form[key] ?? '')}
-                                            onChange={(e) => setNum(key, e.target.value)}
-                                            className={suffix ? 'pr-12' : undefined}
-                                        />
-                                        {suffix && (
-                                            <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">
-                                                {suffix}
-                                            </span>
-                                        )}
-                                    </div>
-                                </div>
-                            ))}
-                        </div>
-                    </>
-                )}
-            </div>
 
-            <Button onClick={() => onSave(form)} disabled={saving} className={cn('w-full', PRESS_BUTTON)}>
-                {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                Save policy
-            </Button>
+                        <div>
+                            <p className="mb-3 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                                Caps &amp; polling cadence
+                            </p>
+                            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                                {CADENCE_FIELDS.map((field) => (
+                                    <LimitInput
+                                        key={field.key}
+                                        field={field}
+                                        value={String(form[field.key] ?? '')}
+                                        onChange={(value) => setNum(field.key, value)}
+                                    />
+                                ))}
+                            </div>
+                        </div>
+                    </div>
+                ) : null}
+            </section>
+        </>
+    );
+
+    return embedded ? content : <div className="space-y-4">{content}</div>;
+}
+
+function LimitInput({
+    field,
+    value,
+    onChange,
+}: {
+    field: NumericField;
+    value: string;
+    onChange: (value: string) => void;
+}) {
+    return (
+        <div className="space-y-1.5">
+            <Label htmlFor={`mc-${field.key}`} className="text-xs font-medium text-foreground">
+                {field.label}
+            </Label>
+            <div className="relative">
+                <Input
+                    id={`mc-${field.key}`}
+                    type="number"
+                    step={field.step}
+                    value={value}
+                    onChange={(e) => onChange(e.target.value)}
+                    className={cn('h-9 tabular-nums', field.suffix && 'pr-12')}
+                />
+                {field.suffix ? (
+                    <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">
+                        {field.suffix}
+                    </span>
+                ) : null}
+            </div>
+            <p className="text-[11px] text-muted-foreground">{field.hint}</p>
         </div>
     );
 }
